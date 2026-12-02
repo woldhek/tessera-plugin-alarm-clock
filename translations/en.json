@@ -3,6 +3,7 @@
     "name": "English"
   },
   "screen": {
+    "name": "Alarm clock",
     "today": "Today",
     "no_alarm": "No alarm",
     "alarm_n": "Alarm {n}",
@@ -23,6 +24,10 @@
     "set_ring_minutes": "Stops by itself after",
     "set_sound": "Alarm sound",
     "set_test": "Test the alarm",
+    "set_workday_1": "Alarm 1 workday",
+    "set_workday_2": "Alarm 2 workday",
+    "set_sync_workday": "Sync Workday",
+    "syncing": "Syncing",
     "testing": "Ringing",
     "unit_min": " min",
     "once": "Once",
@@ -48,7 +53,10 @@
     "greet_night": "Alarm",
     "sleep_hm_short": "{h} h {m} left",
     "sleep_m_short": "{m} min left",
-    "until_time": "until {time}"
+    "until_time": "until {time}",
+    "workday_manual": "Manual",
+    "workday_on": "Workday",
+    "workday_off": "Day off"
   },
   "app": {
     "name": "Alarm clock",
@@ -56,6 +64,12 @@
     "tile_name": "Night clock",
     "tile_example": "8 h 20 min left to sleep",
     "card_name": "Alarm clock",
+    "bar_alarm_1": "Next alarm 1",
+    "bar_alarm_1_example": "Tomorrow 07:00",
+    "bar_alarm_2": "Next alarm 2",
+    "bar_alarm_2_example": "Sa 08:00",
+    "opt_workday": "Workday sensor (optional)",
+    "opt_workday_hint": "Home Assistant Workday binary sensor to sync alarms with workdays and holidays. Leave empty to disable.",
     "part_sound": "Ring on the screen's speaker",
     "part_sound_hint": "The alarm's own sound, on a screen with a speaker.",
     "setting_snooze": "Snooze",
@@ -65,6 +79,11 @@
     "setting_ring_minutes_hint": "How long an alarm rings when nobody stops it.",
     "setting_sound": "Alarm sound",
     "setting_sound_hint": "Ring on the screen's own speaker.",
+    "setting_workday_1": "Alarm 1 workday sync",
+    "setting_workday_2": "Alarm 2 workday sync",
+    "setting_workday_hint": "Manual uses the chosen days; Workday or Day off follows Home Assistant's Workday sensor.",
+    "setting_sync_workday": "Sync Workday",
+    "setting_sync_workday_hint": "Refreshes the week's days from Home Assistant's Workday sensor right now.",
     "setting_test": "Test the alarm",
     "setting_test_hint": "Makes the screen ring now, as an alarm does."
   }

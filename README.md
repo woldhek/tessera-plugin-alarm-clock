@@ -75,11 +75,14 @@ The screen's device gets these entities (`<screen>` is the screen's name):
 | `time.<screen>_alarm_1_time`, `time.<screen>_alarm_2_time` | The alarm's time. Set it with the action `time.set_value`. |
 | `switch.<screen>_alarm_1`, `switch.<screen>_alarm_2` | The alarm on or off. |
 | `text.<screen>_alarm_1_days`, `text.<screen>_alarm_2_days` | Its days: any of `mon,tue,wed,thu,fri,sat,sun` with commas between, or `daily`, `weekdays`, `weekend`. Empty: it rings once. |
+| `select.<screen>_alarm_1_workday`, `select.<screen>_alarm_2_workday` | Optional sync mode with Home Assistant's Workday sensor (auto-detected via `binary_sensor.workday_sensor`, or chosen in the tile's options): `Manual`, `Workday` (workdays only, skipping holidays), or `Non-workday` (weekends and holidays). |
 | `binary_sensor.<screen>_alarm_ringing` | On while any alarm rings (a test too), off while it is snoozed and when it stops. |
 | `binary_sensor.<screen>_alarm_1_ringing`, `binary_sensor.<screen>_alarm_2_ringing` | The same for each alarm on its own. |
 | `sensor.<screen>_next_alarm` | When the next alarm goes off, as a timestamp. |
+| `sensor.<screen>_alarm_1_next`, `sensor.<screen>_alarm_2_next` | Next day and time of each alarm (e.g. `Tomorrow 07:00`, `Mon 07:00`) while enabled; empty when disabled, for page headers. |
 | `button.<screen>_stop_alarm`, `button.<screen>_snooze_alarm` | Stop or snooze the alarm that rings. |
 | `button.<screen>_ring_alarm` | Make the screen ring now. |
+| `button.<screen>_sync_workday` | Refresh the full week's Workday schedule from Home Assistant now. |
 
 A sound on a speaker of the room while the alarm rings, and a notification. The sensor goes off on Stop and Snooze,
 and on again when a snooze is over, so the speaker follows:

@@ -13,11 +13,15 @@ namespace ui = tessera::ui;
 
 static const char *const DAY_NAMES[7] = {"mon", "tue", "wed", "thu", "fri", "sat", "sun"};
 static const char *const DAY_KEYS[7] = {"day_mon", "day_tue", "day_wed", "day_thu", "day_fri", "day_sat", "day_sun"};
-// Icons of Tessera's set: the alarm clock, the bell that rings, the arrows of the time, sleep for a snooze.
+static const char *const WORKDAY_KEYS[3] = {"workday_manual", "workday_on", "workday_off"};
+// Icons of Tessera's set: alarm clock, ringing bell, arrows, sleep for snooze, refresh-auto for Workday sync.
 static constexpr uint32_t ICON_ALARM = 0xF0020, ICON_RING = 0xF009E, ICON_UP = 0xF0143, ICON_DOWN = 0xF0140,
-                          ICON_SLEEP = 0xF04B2;
+                          ICON_SLEEP = 0xF04B2, ICON_SYNC = 0xF18F2;
+static constexpr uint16_t WORKDAY_ALL_KNOWN = static_cast<uint16_t>((1u << WORKDAY_SPAN) - 1u);
 // An alarm that nobody stops is snoozed again and again for at most this long after it first went off.
 static constexpr uint32_t GIVE_UP_S = 3600;
+// Periodic re-sync interval for Home Assistant Workday dates (seconds).
+static constexpr uint32_t WORKDAY_RESYNC_S = 6 * 3600;
 
 // ---- Days and moments ----
 
@@ -60,10 +64,19 @@ static uint32_t moment(uint32_t now, int days, int hour, int minute) {
   return static_cast<uint32_t>(at + off * 60);
 }
 
-// A moment as Home Assistant reads a timestamp: "2026-11-16T06:00:00+00:00" (Howard Hinnant's civil_from_days).
-static std::string iso_utc(uint32_t epoch) {
-  const long z = static_cast<long>(epoch / 86400) + 719468;
-  const long era = z / 146097;
+// Days since 1970-01-01 for a civil date (Howard Hinnant's days_from_civil).
+static int32_t civil_days(int year, unsigned month, unsigned day) {
+  year -= month <= 2;
+  const int era = (year >= 0 ? year : year - 399) / 400;
+  const unsigned yoe = static_cast<unsigned>(year - era * 400);
+  const unsigned doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+  return era * 146097 + static_cast<int32_t>(yoe * 365 + yoe / 4 - yoe / 100 + doy) - 719468;
+}
+
+// Civil date "YYYY-MM-DD" from days since 1970-01-01 (Howard Hinnant's civil_from_days).
+static std::string iso_date(int32_t days) {
+  const long z = static_cast<long>(days) + 719468;
+  const long era = (z >= 0 ? z : z - 146096) / 146097;
   const unsigned doe = static_cast<unsigned>(z - era * 146097);
   const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
   const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
@@ -71,9 +84,17 @@ static std::string iso_utc(uint32_t epoch) {
   const unsigned d = doy - (153 * mp + 2) / 5 + 1;
   const unsigned m = mp < 10 ? mp + 3 : mp - 9;
   const long y = static_cast<long>(yoe) + era * 400 + (m <= 2 ? 1 : 0);
+  char text[16];
+  snprintf(text, sizeof text, "%04ld-%02u-%02u", y, m, d);
+  return text;
+}
+
+// A moment as Home Assistant reads a timestamp: "2026-11-16T06:00:00+00:00".
+static std::string iso_utc(uint32_t epoch) {
   const unsigned s = epoch % 86400;
   char text[32];
-  snprintf(text, sizeof text, "%04ld-%02u-%02uT%02u:%02u:%02u+00:00", y, m, d, s / 3600, s / 60 % 60, s % 60);
+  snprintf(text, sizeof text, "%sT%02u:%02u:%02u+00:00", iso_date(static_cast<int32_t>(epoch / 86400)).c_str(),
+           s / 3600, s / 60 % 60, s % 60);
   return text;
 }
 
@@ -282,6 +303,7 @@ class NightTile : public tessera::Tile {
 
   void create(const tessera::TileContext &c) override {
     tile_ = c.tile;
+    plugin_->set_workday_entity_value(c.options["workday"] | "");
     const int w = c.width, h = c.height;
     inside_ = c.full || std::min(w, h) >= ui::px(170);
     if (inside_) {
@@ -327,6 +349,17 @@ class NightTile : public tessera::Tile {
     ring_.point(0, sx, sy);
     sun_ = disc(c.parent, theme::MARK_AMBER, sx, sy, sun);
     now_ = disc(c.parent, theme::ON_ACCENT, sx, sy, std::max(4, ring_.width));
+  }
+
+  void on_state(JsonObjectConst data) override {
+    JsonObjectConst wd = data["entities"]["workday"];
+    if (wd.isNull()) return;
+    uint8_t mask = 0;
+    for (JsonVariantConst item : wd["attributes"]["workdays"].as<JsonArrayConst>()) {
+      const char *day = item | "";
+      if (day[0]) mask |= parse_days(day);
+    }
+    plugin_->update_workday_live(wd["state"] | "", mask);
   }
 
   void on_tick(uint32_t epoch) override {
@@ -393,7 +426,7 @@ class NightTile : public tessera::Tile {
   }
 
   void on_theme() override { on_tick(tessera::epoch()); }
-  void on_tap() override { tessera::open_card(plugin_->plugin_id(), "alarm", "", tile_); }
+  void on_tap() override { tessera::open_card(plugin_->plugin_id(), "alarm", "", tile_, plugin_->text("name")); }
 
  private:
   AlarmClock *plugin_;
@@ -445,9 +478,11 @@ class AlarmCard : public tessera::Card {
     }
     y += row + gap;
 
-    // The ring of the day, as large as the room under the pills leaves, over the days and the switch.
-    const int below = gap + day + gap + row;
-    const int size = std::max(ui::px(120), std::min(w, c.height - y - below));
+    // The ring of the day, as large as the room under the pills leaves, over the days and switch/workday row.
+    has_workday_ = plugin_->has_workday();
+    const int status_h = ui::line_height(Font::BODY);
+    const int below = gap + day + gap + row + (has_workday_ ? small + status_h : 0);
+    const int size = std::max(ui::px(88), std::min(w, c.height - y - below));
     const int thick = std::max(ui::px(6), size / 30);
     ring_.make(c.parent, left + w / 2, y + size / 2, size, thick, 0);
     const int inner = size - 2 * thick;
@@ -484,17 +519,35 @@ class AlarmCard : public tessera::Card {
     }
     y += day + gap;
 
-    // A switch and when it rings; while it is snoozed, the same row stops it.
-    power_ = {left, y, w, row};
+    // On/off switch on the left; when Workday is detected, Manual / Workday / Day off + sync sit right beside it.
     const int knob = std::max(ui::px(16), row - 2 * ui::px(10));
     const int track_w = 2 * knob + ui::px(12);
     track_ = placed(ui::block(c.parent, theme::BUTTON), left, y + (row - knob - ui::px(6)) / 2, track_w, knob + ui::px(6));
     lv_obj_set_style_radius(track_, LV_RADIUS_CIRCLE, 0);
     knob_ = disc(track_, theme::ON_ACCENT, ui::px(3) + knob / 2, ui::px(3) + knob / 2, knob);
     knob_travel_ = track_w - knob - 2 * ui::px(3);
+
+    const int wd_h = std::max(1, std::min(row, ui::mm(9)));
+    const int wd_y = y + (row - wd_h) / 2;
+    const int wd_x = left + track_w + gap;
+    const int sync_w = wd_h;
+    const int wd_avail = std::max(1, w - track_w - gap - sync_w - 3 * small);
+    const int wd_w = std::max(1, wd_avail / 3);
+    for (int i = 0; i < 3; ++i) {
+      workday_[i].make(c.parent, {wd_x + i * (wd_w + small), wd_y, wd_w, wd_h}, Font::BODY);
+      ui::set_text(workday_[i].label, plugin_->text(WORKDAY_KEYS[i]));
+    }
+    sync_btn_.make(c.parent, {left + w - sync_w, wd_y, sync_w, wd_h}, Font::ICON_SMALL);
+    ui::set_text(sync_btn_.label, ui::icon(ICON_SYNC));
+
+    power_full_ = {left, y, w, row};
+    power_compact_ = {left, y, track_w + gap / 2, row};
+    status_inline_ = {left + track_w + gap, y + (row - ui::line_height(Font::BODY_LARGE)) / 2,
+                      std::max(1, w - track_w - gap), ui::line_height(Font::BODY_LARGE)};
+    const int sy = std::min(y + row + small, std::max(0, c.height - status_h));
+    status_box_ = {left, sy, w, status_h};
     status_ = ui::label(c.parent, Font::BODY_LARGE, theme::INK);
-    lv_obj_set_pos(status_, left + track_w + gap, y + (row - ui::line_height(Font::BODY_LARGE)) / 2);
-    lv_obj_set_width(status_, std::max(1, w - track_w - gap));
+    place_bottom_();
     paint();
   }
 
@@ -513,9 +566,16 @@ class AlarmCard : public tessera::Card {
     // The minutes go in fives: 07:03 goes up to 07:05 and down to 07:00.
     else if (ups_[1].box.has(p)) plugin_->set_time(a, h, (m - m % 5 + 5) % 60);
     else if (downs_[1].box.has(p)) plugin_->set_time(a, h, m % 5 ? m - m % 5 : (m + 55) % 60);
-    for (int i = 0; i < 7; ++i)
-      if (days_[i].box.has(p)) plugin_->set_days(a, plugin_->days(a) ^ static_cast<uint8_t>(1 << i));
-    if (power_.has(p)) {
+    if (plugin_->workday_mode(a) == WORKDAY_MANUAL) {
+      for (int i = 0; i < 7; ++i)
+        if (days_[i].box.has(p)) plugin_->set_days(a, plugin_->days(a) ^ static_cast<uint8_t>(1 << i));
+    }
+    if (has_workday_) {
+      for (int i = 0; i < 3; ++i)
+        if (workday_[i].box.has(p)) plugin_->set_workday_mode(a, i);
+      if (sync_btn_.box.has(p)) plugin_->sync_workday_now();
+    }
+    if (power_.has(p) || (has_workday_ && status_box_.has(p))) {
       if (plugin_->snoozed() && plugin_->ring_alarm() == a) plugin_->stop();
       else plugin_->set_enabled(a, !plugin_->enabled(a));
     }
@@ -528,6 +588,23 @@ class AlarmCard : public tessera::Card {
     Box box;
   };
 
+  void place_bottom_() {
+    for (int i = 0; i < 3; ++i) hide(workday_[i].block, !has_workday_);
+    hide(sync_btn_.block, !has_workday_);
+    power_ = has_workday_ ? power_compact_ : power_full_;
+    if (has_workday_) {
+      ui::set_font(status_, Font::BODY);
+      lv_obj_set_pos(status_, status_box_.x, status_box_.y);
+      lv_obj_set_width(status_, status_box_.w);
+      lv_obj_set_style_text_align(status_, LV_TEXT_ALIGN_CENTER, 0);
+    } else {
+      ui::set_font(status_, Font::BODY_LARGE);
+      lv_obj_set_pos(status_, status_inline_.x, status_inline_.y);
+      lv_obj_set_width(status_, status_inline_.w);
+      lv_obj_set_style_text_align(status_, LV_TEXT_ALIGN_LEFT, 0);
+    }
+  }
+
   std::string time_of(int a) const {
     const int h = plugin_->hour(a), m = plugin_->minute(a);
     char text[16];
@@ -537,6 +614,10 @@ class AlarmCard : public tessera::Card {
   }
 
   void paint() {
+    if (plugin_->has_workday() != has_workday_) {
+      has_workday_ = plugin_->has_workday();
+      place_bottom_();
+    }
     const int a = chosen_;
     const uint32_t now = tessera::epoch();
     for (int i = 0; i < ALARMS; ++i) {
@@ -578,11 +659,27 @@ class AlarmCard : public tessera::Card {
     move_disc(sun_, sx, sy);
     ui::set_fill(sun_, tessera::Tone::NORMAL, on ? theme::MARK_AMBER : theme::BUTTON);
 
-    const uint8_t days = plugin_->days(a);
+    const int mode = plugin_->workday_mode(a);
+    const uint8_t days = plugin_->effective_days(a, now);
     for (int i = 0; i < 7; ++i) {
-      const bool chosen = days & (1 << i);
-      days_[i].paint(chosen ? (on ? theme::MARK_AMBER : theme::BUTTON) : theme::BUTTON,
-                     chosen ? (on ? theme::SCRIM : theme::INK) : theme::MUTED, chosen);
+      const bool chosen = (days & (1 << i)) != 0;
+      const theme::Role fill = mode == WORKDAY_MANUAL ? (on ? theme::MARK_AMBER : theme::BUTTON)
+                                                      : (on ? theme::MARK_PURPLE : theme::BUTTON);
+      const theme::Role ink = mode == WORKDAY_MANUAL ? (on ? theme::SCRIM : theme::INK)
+                                                     : (on ? theme::ON_ACCENT : theme::INK);
+      days_[i].paint(chosen ? fill : theme::BUTTON, chosen ? ink : theme::MUTED, chosen);
+    }
+    if (has_workday_) {
+      for (int i = 0; i < 3; ++i) {
+        const bool active = i == mode;
+        const theme::Role fill = i == WORKDAY_MANUAL ? (on ? theme::MARK_AMBER : theme::BUTTON)
+                                                     : (on ? theme::MARK_PURPLE : theme::BUTTON);
+        const theme::Role ink = i == WORKDAY_MANUAL ? (on ? theme::SCRIM : theme::INK)
+                                                    : (on ? theme::ON_ACCENT : theme::INK);
+        workday_[i].paint(active ? fill : theme::BUTTON, active ? ink : theme::MUTED, active);
+      }
+      const bool syncing = plugin_->workday_syncing();
+      sync_btn_.paint(syncing ? theme::MARK_PURPLE : theme::BUTTON, syncing ? theme::ON_ACCENT : theme::MUTED, syncing);
     }
 
     // The switch and its words.
@@ -594,18 +691,18 @@ class AlarmCard : public tessera::Card {
     else if (!on) words = plugin_->text("off");
     else if (const uint32_t next = plugin_->next_of(a, now)) words = plugin_->until_words(next, now);
     else words = plugin_->text("on");
-    if (on && !days && !asleep) words += plugin_->text("once_suffix");
+    if (on && mode == WORKDAY_MANUAL && !days && !asleep) words += plugin_->text("once_suffix");
     ui::set_text(status_, words);
     ui::set_color(status_, on || asleep ? theme::INK : theme::MUTED);
   }
 
   AlarmClock *plugin_;
   int chosen_ = 0, knob_travel_ = 0;
-  bool twelve_ = false;
+  bool twelve_ = false, has_workday_ = false;
   Pill pills_[ALARMS];
   Ring ring_;
-  Key ups_[2], downs_[2], days_[7];
-  Box power_;
+  Key ups_[2], downs_[2], days_[7], workday_[3], sync_btn_;
+  Box power_, power_full_, power_compact_, status_inline_, status_box_;
   lv_obj_t *sun_{}, *hours_{}, *minutes_{}, *colon_{}, *half_{}, *track_{}, *knob_{}, *status_{};
 };
 
@@ -683,9 +780,49 @@ class RingPopup : public tessera::Popup {
 void AlarmClock::setup() {
   add_tile("alarm", [this]() { return new NightTile(this); });
   add_card("alarm", [this]() { return new AlarmCard(this); });
+  add_bar_item("alarm_1", [this]() { return bar_item_(0); });
+  add_bar_item("alarm_2", [this]() { return bar_item_(1); });
 }
 
 uint8_t AlarmClock::days(int alarm) const { return parse_days(days_[alarm]->state); }
+
+bool AlarmClock::has_workday() const {
+  return workday_ok_ && !workday_id_().empty();
+}
+
+// The chosen sensor, else the integration's default one: Workday is detected by asking it.
+std::string AlarmClock::workday_id_() const {
+  if (workday_entity_ == nullptr) return "";
+  return workday_entity_->state.empty() ? "binary_sensor.workday_sensor" : workday_entity_->state;
+}
+
+// What the select says, even before Workday is detected (the settings row must show what a tap chose).
+int AlarmClock::workday_selected_(int alarm) const {
+  if (alarm < 0 || alarm >= ALARMS || workday_[alarm] == nullptr) return WORKDAY_MANUAL;
+  const int idx = static_cast<int>(workday_[alarm]->active_index().value_or(0));
+  return idx >= WORKDAY_MANUAL && idx <= WORKDAY_OFF ? idx : WORKDAY_MANUAL;
+}
+
+int AlarmClock::workday_mode(int alarm) const {
+  if (!has_workday() || alarm < 0 || alarm >= ALARMS || workday_[alarm] == nullptr) return WORKDAY_MANUAL;
+  const int idx = static_cast<int>(workday_[alarm]->active_index().value_or(0));
+  return idx >= WORKDAY_MANUAL && idx <= WORKDAY_OFF ? idx : WORKDAY_MANUAL;
+}
+
+uint8_t AlarmClock::effective_days(int alarm, uint32_t now) const {
+  const int mode = workday_mode(alarm);
+  if (mode == WORKDAY_MANUAL) return days(alarm);
+  if (!now) return mode == WORKDAY_ON ? WEEKDAYS : WEEKEND;
+  const int today = day_index(tessera::local_time(now));
+  uint8_t mask = 0;
+  for (int d = 0; d < 7; ++d) {
+    const bool wd = is_workday_(now, d);
+    if ((mode == WORKDAY_ON && wd) || (mode == WORKDAY_OFF && !wd)) {
+      mask |= static_cast<uint8_t>(1u << ((today + d) % 7));
+    }
+  }
+  return mask;
+}
 
 void AlarmClock::set_time(int alarm, int hour, int minute) {
   auto call = time_[alarm]->make_call();
@@ -706,9 +843,242 @@ void AlarmClock::set_days(int alarm, uint8_t days) {
   call.perform();
 }
 
+void AlarmClock::apply_workday_days_(uint32_t now) {
+  if (!now || !has_workday()) return;
+  for (int a = 0; a < ALARMS; ++a) {
+    if (workday_mode(a) == WORKDAY_MANUAL) continue;
+    const uint8_t want = effective_days(a, now);
+    if (want != days(a)) set_days(a, want);
+  }
+}
+
+void AlarmClock::set_workday_mode(int alarm, int mode) {
+  if (alarm < 0 || alarm >= ALARMS || workday_[alarm] == nullptr) return;
+  if (mode < WORKDAY_MANUAL || mode > WORKDAY_OFF) mode = WORKDAY_MANUAL;
+  workday_[alarm]->make_call().set_index(static_cast<size_t>(mode)).perform();
+  if (mode != WORKDAY_MANUAL) {
+    const uint32_t now = tessera::epoch();
+    if (workday_known_ == WORKDAY_ALL_KNOWN) {
+      apply_workday_days_(now);
+    } else {
+      workday_sync_next_ = 0;
+      workday_retry_at_ = 0;
+      if (now) sync_workday_(now);
+    }
+  }
+}
+
+void AlarmClock::sync_workday_now() {
+  if (workday_id_().empty()) return;
+  workday_asked_ = 0;
+  workday_asked_offset_ = -1;
+  workday_sync_next_ = 0;
+  workday_synced_at_ = 0;
+  workday_retry_at_ = 0;
+  workday_denied_ = false;
+  workday_probe_failed_ = false;
+  workday_manual_sync_ = true;
+  const uint32_t now = tessera::epoch();
+  if (now) sync_workday_(now);
+  tessera::refresh();
+}
+
+void AlarmClock::set_workday_entity_value(const char *entity) {
+  if (workday_entity_ == nullptr) return;
+  const std::string value = entity != nullptr ? entity : "";
+  if (workday_entity_->state == value) return;
+  auto call = workday_entity_->make_call();
+  call.set_value(value);
+  call.perform();
+  // Entity changed (or cleared): reset cached Workday schedule so the new entity syncs cleanly.
+  workday_base_day_ = INT32_MIN;
+  workday_mask_ = 0;
+  workday_known_ = 0;
+  workday_asked_ = 0;
+  workday_asked_offset_ = -1;
+  workday_sync_next_ = 0;
+  workday_synced_at_ = 0;
+  workday_retry_at_ = 0;
+  workday_denied_ = false;
+  workday_ok_ = false;
+  workday_manual_sync_ = false;
+  workday_probe_failed_ = false;
+  workday_live_day_ = INT32_MIN;
+  workday_fallback_days_ = WEEKDAYS;
+}
+
+void AlarmClock::update_workday_live(const char *state, uint8_t fallback_days) {
+  bool changed = false;
+  if (fallback_days != 0 && fallback_days != workday_fallback_days_) {
+    workday_fallback_days_ = fallback_days;
+    changed = true;
+  }
+  if (state != nullptr) {
+    const bool on = std::string(state) == "on", off = std::string(state) == "off";
+    const uint32_t now = (on || off) ? tessera::epoch() : 0;
+    if (now) {
+      const tessera::LocalTime t = tessera::local_time(now);
+      const int32_t today_civil = civil_days(t.year, t.month, t.day);
+      if (workday_live_day_ == today_civil && workday_live_today_ != on) changed = true;
+      workday_live_day_ = today_civil;
+      workday_live_today_ = on;
+    }
+  }
+  if (changed) {
+    workday_sync_next_ = 0;
+    workday_synced_at_ = 0;
+  }
+}
+
 int AlarmClock::minutes_(number::Number *n, int fallback) const {
   if (n == nullptr || std::isnan(n->state)) return fallback;
   return std::max(1, static_cast<int>(n->state));
+}
+
+bool AlarmClock::is_workday_(uint32_t now, int offset) const {
+  const tessera::LocalTime t = tessera::local_time(now);
+  const int32_t today_civil = civil_days(t.year, t.month, t.day);
+  if (offset == 0 && workday_live_day_ == today_civil) return workday_live_today_;
+  if (workday_base_day_ != INT32_MIN) {
+    const int32_t rel = (today_civil + offset) - workday_base_day_;
+    if (rel >= 0 && rel < WORKDAY_SPAN && (workday_known_ & (1u << rel))) return (workday_mask_ & (1u << rel)) != 0;
+  }
+  const uint8_t base = workday_fallback_days_ ? workday_fallback_days_ : WEEKDAYS;
+  return (base & (1u << ((day_index(t) + offset) % 7))) != 0;
+}
+
+bool AlarmClock::matches_day_(int alarm, uint32_t now, int offset) const {
+  const int mode = workday_mode(alarm);
+  if (mode == WORKDAY_ON) return is_workday_(now, offset);
+  if (mode == WORKDAY_OFF) return !is_workday_(now, offset);
+  const uint8_t on = days(alarm);
+  if (!on) return true;
+  const int today = day_index(tessera::local_time(now));
+  return (on & (1u << ((today + offset) % 7))) != 0;
+}
+
+void AlarmClock::sync_workday_(uint32_t now) {
+  if (workday_id_().empty()) return;
+  const tessera::LocalTime t = tessera::local_time(now);
+  const int32_t today_civil = civil_days(t.year, t.month, t.day);
+  if (workday_base_day_ == INT32_MIN) {
+    workday_base_day_ = today_civil;
+    workday_mask_ = 0;
+    workday_known_ = 0;
+    workday_sync_next_ = 0;
+  } else if (today_civil != workday_base_day_) {
+    // New day: shift cached bits for continuity and re-check the full window so the entire week stays current.
+    const int32_t delta = today_civil - workday_base_day_;
+    if (delta > 0 && delta < WORKDAY_SPAN) {
+      workday_mask_ >>= delta;
+      workday_known_ >>= delta;
+    } else {
+      workday_mask_ = 0;
+      workday_known_ = 0;
+    }
+    workday_base_day_ = today_civil;
+    workday_asked_ = 0;
+    workday_asked_offset_ = -1;
+    workday_synced_at_ = 0;
+    workday_sync_next_ = 0;
+  }
+  const bool active = workday_manual_sync_ || workday_selected_(0) != WORKDAY_MANUAL || workday_selected_(1) != WORKDAY_MANUAL;
+  if (workday_ok_ && !active) return;
+  if (workday_synced_at_ && now - workday_synced_at_ >= WORKDAY_RESYNC_S) {
+    workday_sync_next_ = 0;
+    workday_synced_at_ = 0;
+  }
+  if (active && workday_sync_next_ < 0 && workday_known_ != WORKDAY_ALL_KNOWN) workday_sync_next_ = 0;
+  if (workday_asked_ != 0) {
+    if (now >= workday_asked_at_ + 15) {
+      workday_asked_ = 0;
+      workday_asked_offset_ = -1;
+      workday_manual_sync_ = false;
+      workday_retry_at_ = now + 60;
+      tessera::refresh();
+    }
+    return;
+  }
+  if (workday_denied_ || now < workday_retry_at_) return;
+  if (workday_sync_next_ < 0 || workday_sync_next_ >= WORKDAY_SPAN) {
+    if (active) apply_workday_days_(now);
+    return;
+  }
+  JsonDocument request;
+  request["ask"] = "call_service:workday.check_date";
+  request["data"]["entity_id"] = workday_id_();
+  request["data"]["check_date"] = iso_date(workday_base_day_ + workday_sync_next_);
+  const uint32_t id = tessera::send(this, request.as<JsonObjectConst>());
+  if (id != 0) {
+    workday_asked_ = id;
+    workday_asked_offset_ = workday_sync_next_;
+    workday_asked_at_ = now;
+  } else {
+    workday_retry_at_ = now + 30;
+  }
+}
+
+void AlarmClock::on_message(JsonObjectConst message) {
+  if (!workday_asked_ || (message["re"] | 0u) != workday_asked_) return;
+  const int offset = workday_asked_offset_;
+  workday_asked_ = 0;
+  workday_asked_offset_ = -1;
+  if (!(message["ok"] | false)) {
+    const char *err = message["error"] | "";
+    if (std::string(err) == "not_allowed") {
+      workday_denied_ = true;
+    } else if (!workday_ok_) {
+      workday_retry_at_ = tessera::epoch() + (workday_probe_failed_ ? WORKDAY_RESYNC_S : 60u);
+      workday_probe_failed_ = true;
+    } else {
+      workday_retry_at_ = tessera::epoch() + 300;
+    }
+    workday_manual_sync_ = false;
+    tessera::refresh();
+    return;
+  }
+  if (offset < 0 || offset >= WORKDAY_SPAN || workday_id_().empty()) return;
+  JsonVariantConst val = message["result"][workday_id_()]["workday"];
+  if (val.isNull()) {
+    for (JsonPairConst kv : message["result"].as<JsonObjectConst>()) {
+      if (!kv.value()["workday"].isNull()) {
+        val = kv.value()["workday"];
+        break;
+      }
+    }
+  }
+  if (val.isNull()) {
+    workday_retry_at_ = tessera::epoch() + 300;
+    workday_manual_sync_ = false;
+    tessera::refresh();
+    return;
+  }
+  const bool was_ok = workday_ok_;
+  const bool is_wd = val.as<bool>();
+  workday_ok_ = true;
+  workday_probe_failed_ = false;
+  workday_known_ |= static_cast<uint16_t>(1u << offset);
+  if (is_wd) workday_mask_ |= static_cast<uint16_t>(1u << offset);
+  else workday_mask_ &= static_cast<uint16_t>(~(1u << offset));
+  if (offset == 0 && workday_base_day_ != INT32_MIN) {
+    workday_live_day_ = workday_base_day_;
+    workday_live_today_ = is_wd;
+  }
+  const bool active = workday_manual_sync_ || workday_selected_(0) != WORKDAY_MANUAL || workday_selected_(1) != WORKDAY_MANUAL;
+  if (!active) {
+    workday_sync_next_ = -1;
+    if (!was_ok) tessera::refresh();
+  } else if (offset + 1 < WORKDAY_SPAN) {
+    workday_sync_next_ = static_cast<int8_t>(offset + 1);
+    if (!was_ok) tessera::refresh();
+  } else {
+    workday_sync_next_ = -1;
+    workday_manual_sync_ = false;
+    const uint32_t now = tessera::epoch();
+    workday_synced_at_ = now;
+    apply_workday_days_(now);
+    tessera::refresh();
+  }
 }
 
 bool AlarmClock::twelve_hours() const {
@@ -721,7 +1091,7 @@ std::string AlarmClock::days_words(uint8_t days) const {
   if (days == EVERY_DAY) return text("daily");
   if (days == WEEKDAYS) return text("weekdays");
   if (days == WEEKEND) return text("weekend");
-  // A run of three days or more as "Mon–Thu", else the days one by one.
+  // A run of three days or more as "Monâ€“Thu", else the days one by one.
   int first = -1, last = -1, count = 0;
   bool run = true;
   for (int i = 0; i < 7; ++i) {
@@ -731,7 +1101,7 @@ std::string AlarmClock::days_words(uint8_t days) const {
     last = i;
     ++count;
   }
-  if (run && count >= 3) return std::string(text(DAY_KEYS[first])) + "–" + text(DAY_KEYS[last]);
+  if (run && count >= 3) return std::string(text(DAY_KEYS[first])) + "â€“" + text(DAY_KEYS[last]);
   std::string s;
   for (int i = 0; i < 7; ++i) {
     if (!(days & (1 << i))) continue;
@@ -739,6 +1109,16 @@ std::string AlarmClock::days_words(uint8_t days) const {
     s += text(DAY_KEYS[i]);
   }
   return s;
+}
+
+std::string AlarmClock::next_short(uint32_t at) const {
+  if (!at) return "";
+  const int32_t days = tessera::days_from_today(at);
+  const std::string clock = tessera::clock_text(at);
+  if (days == 0) return std::string(text("today")) + " " + clock;
+  if (days == 1) return tessera::days_text(1) + " " + clock;
+  if (days >= 2 && days < 7) return std::string(text(DAY_KEYS[day_index(tessera::local_time(at))])) + " " + clock;
+  return tessera::date_text(at) + " " + clock;
 }
 
 std::string AlarmClock::until_words(uint32_t at, uint32_t now) const {
@@ -775,12 +1155,12 @@ std::string AlarmClock::greeting(uint32_t now) const {
 uint32_t AlarmClock::next_of(int a, uint32_t now) const {
   if (!now || !enabled(a)) return 0;
   const tessera::LocalTime t = tessera::local_time(now);
-  const int today = day_index(t), passed = t.hour * 60 + t.minute;
-  const uint8_t on = days(a);
+  const int passed = t.hour * 60 + t.minute;
   const int at = hour(a) * 60 + minute(a);
-  for (int d = 0; d <= 7; ++d) {
+  const int limit = workday_mode(a) == WORKDAY_MANUAL ? 8 : WORKDAY_SPAN;
+  for (int d = 0; d < limit; ++d) {
     if (d == 0 && at <= passed) continue;   // today's has gone, or rings this minute
-    if (on && !(on & (1 << ((today + d) % 7)))) continue;
+    if (!matches_day_(a, now, d)) continue;
     return moment(now, d, hour(a), minute(a));
   }
   return 0;
@@ -794,6 +1174,27 @@ uint32_t AlarmClock::next_alarm(uint32_t now) const {
     if (when && (!next || when < next)) next = when;
   }
   return next;
+}
+
+tessera::BarItem AlarmClock::bar_item_(int alarm) const {
+  tessera::BarItem item;
+  const uint32_t now = tessera::epoch();
+  if (!now) return item;
+  if (ringing_ && ring_alarm_ == alarm) {
+    item.shown = true;
+    item.icon = ICON_RING;
+    item.text = text("ring_now");
+    item.tone = tessera::Tone::ALERT;
+    return item;
+  }
+  const bool asleep = snoozed() && ring_alarm_ == alarm;
+  const uint32_t at = asleep ? snooze_until_ : next_of(alarm, now);
+  if (!at) return item;
+  item.shown = true;
+  item.icon = asleep ? ICON_SLEEP : ICON_ALARM;
+  item.text = next_short(at);
+  item.tone = (asleep || at <= now + LAST_HOUR) ? tessera::Tone::BUSY : tessera::Tone::NORMAL;
+  return item;
 }
 
 void AlarmClock::on_interval(uint32_t now_ms) {
@@ -821,6 +1222,7 @@ void AlarmClock::on_interval(uint32_t now_ms) {
   else if (!sounding && sounds_.playing()) sounds_.stop();
 #endif
   if (!now) return;
+  sync_workday_(now);
   // Once in every minute of the clock: is this an alarm's minute?
   const uint32_t minute = now / 60;
   if (minute != checked_minute_) {
@@ -828,21 +1230,34 @@ void AlarmClock::on_interval(uint32_t now_ms) {
     const tessera::LocalTime t = tessera::local_time(now);
     for (int a = 0; a < ALARMS; ++a) {
       if (!enabled(a) || hour(a) != t.hour || this->minute(a) != t.minute) continue;
-      const uint8_t on = days(a);
-      if (on && !(on & (1 << day_index(t)))) continue;
-      if (!on) enabled_[a]->turn_off();                             // an alarm without days rings once
+      if (!matches_day_(a, now, 0)) continue;
+      if (workday_mode(a) == WORKDAY_MANUAL && !days(a)) enabled_[a]->turn_off();   // an alarm without days rings once
       if (!ringing_) ring_(a, now, true);
       break;
     }
   }
-  // Tell Home Assistant when the next one goes off, when that changed.
-  if (now != looked_ && next_sensor_ != nullptr) {
+  // Tell Home Assistant when the next alarm(s) go off, when that changed (or at midnight for relative day labels).
+  if (now != looked_) {
     looked_ = now;
-    const uint32_t next = next_alarm(now);
-    if (next != next_told_) {
-      next_told_ = next;
-      next_sensor_->publish_state(next ? iso_utc(next) : std::string());
+    if (next_sensor_ != nullptr) {
+      const uint32_t next = next_alarm(now);
+      if (next != next_told_) {
+        next_told_ = next;
+        next_sensor_->publish_state(next ? iso_utc(next) : std::string());
+      }
     }
+    const tessera::LocalTime t = tessera::local_time(now);
+    const int32_t today_civil = civil_days(t.year, t.month, t.day);
+    const bool day_changed = today_civil != alarm_next_day_;
+    for (int a = 0; a < ALARMS; ++a) {
+      if (alarm_next_[a] == nullptr) continue;
+      const uint32_t when = (snoozed() && ring_alarm_ == a) ? snooze_until_ : next_of(a, now);
+      if (when != alarm_next_told_[a] || (when && day_changed)) {
+        alarm_next_told_[a] = when;
+        alarm_next_[a]->publish_state(when ? next_short(when) : std::string());
+      }
+    }
+    alarm_next_day_ = today_civil;
   }
   if (!published_) publish_ringing_(ringing_);
 }
@@ -906,6 +1321,7 @@ void AlarmClock::dismissed() {
 }
 
 bool AlarmClock::settings(tessera::SettingsPage &page) {
+  page.title = text("name");
   page.icon = "\U000F0020";
   page.card(text("set_open"), "\U000F0020", "alarm");
   page.toggle(text("set_snooze"), [this] { return snooze_on(); },
@@ -914,6 +1330,16 @@ bool AlarmClock::settings(tessera::SettingsPage &page) {
               [this](int v) { auto call = snooze_minutes_->make_call(); call.set_value(v); call.perform(); });
   page.number(text("set_ring_minutes"), 1, 60, 1, text("unit_min"), [this] { return minutes_(ring_minutes_, 10); },
               [this](int v) { auto call = ring_minutes_->make_call(); call.set_value(v); call.perform(); });
+  const std::vector<std::string> wd_options = {text("workday_manual"), text("workday_on"), text("workday_off")};
+  if (workday_[0] != nullptr)
+    page.choice(text("set_workday_1"), wd_options, [this] { return workday_selected_(0); },
+                [this](int v) { set_workday_mode(0, v); });
+  if (workday_[1] != nullptr)
+    page.choice(text("set_workday_2"), wd_options, [this] { return workday_selected_(1); },
+                [this](int v) { set_workday_mode(1, v); });
+  page.action(text("set_sync_workday"), "\U000F18F2", [this] { sync_workday_now(); }, nullptr,
+              [this]() -> std::string { return workday_syncing() ? text("syncing") : ""; })
+      .active([this] { return workday_syncing(); });
 #ifdef USE_SPEAKER
   if (sound_on_ != nullptr)
     page.toggle(text("set_sound"), [this] { return sound_on_->state; },

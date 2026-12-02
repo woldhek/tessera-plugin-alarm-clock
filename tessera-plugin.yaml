@@ -3,9 +3,9 @@
 # an entity of the screen too, so Home Assistant can read and set it, and act when it rings (any speaker, any sound).
 # Every name, label and hint below is a key into translations/<language>.json, part "app".
 id: alarm_clock
-version: 0.3.0
-# 0.25: the night clock can take a whole page (sizes: full). Tessera's dev branch until its next release.
-api: "0.25"
+version: 0.3.1
+# 0.26: tile entity option with `matches` so the Workday sensor is optional and selectable from a list.
+api: "0.26"
 icon: alarm
 maintainer: woldhek
 license: MIT
@@ -15,7 +15,10 @@ attributes: [ai-developed]
 requires:
   esphome: 2026.9.0
 boards: any
-flash_kb: 28
+flash_kb: 32
+
+permissions:
+  ha_commands: ["call_service:workday.check_date"]
 
 tiles:
   # A night clock: the time now in a ring that fills in the twelve hours before the next alarm, with how long there is
@@ -26,9 +29,21 @@ tiles:
     sizes: { min: 1x1, max: 2x2, full: true }
     memory: 2200
     example: tile_example
+    options:
+      - id: workday
+        kind: entity
+        domains: [binary_sensor]
+        attributes: [workdays]
+        matches: [workday, workday_sensor]
+        label: opt_workday
+        hint: opt_workday_hint
 
 cards:
   - { id: alarm, name: card_name }
+
+bar_items:
+  - { id: alarm_1, label: bar_alarm_1, icon: alarm, example: bar_alarm_1_example }
+  - { id: alarm_2, label: bar_alarm_2, icon: alarm, example: bar_alarm_2_example }
 
 # The alarm's own sound, on a screen with a speaker (from its board or another plugin): on by default.
 parts:
@@ -41,4 +56,7 @@ settings:
   - { key: alarm_ring_minutes, label: setting_ring_minutes, hint: setting_ring_minutes_hint }
   # Only on a screen with a speaker (the part sound): elsewhere the editor shows it unavailable.
   - { key: alarm_sound, label: setting_sound, hint: setting_sound_hint }
+  - { key: alarm_1_workday, label: setting_workday_1, hint: setting_workday_hint }
+  - { key: alarm_2_workday, label: setting_workday_2, hint: setting_workday_hint }
+  - { key: sync_workday, label: setting_sync_workday, hint: setting_sync_workday_hint }
   - { key: ring_alarm, label: setting_test, hint: setting_test_hint }

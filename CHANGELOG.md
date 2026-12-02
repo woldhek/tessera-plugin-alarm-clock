@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.1 - 2026-12-02
+- Added Brazilian Portuguese translation (`translations/pt.json`) and localized screen/card title.
+- Added optional Home Assistant Workday sync (`Manual`, `Workday`, `Day off`) beside the on/off switch on the alarm
+  card, auto-detected via `binary_sensor.workday_sensor` (or a custom sensor chosen in the tile options) and hidden
+  when Workday is not present.
+- Daily full-week Workday sync (at midnight, every 6 hours, on Workday entity changes, and on demand via the sync icon
+  on the card, plugin settings, or `button.<screen>_sync_workday`), updating all 7 days of each synced alarm.
+- Added per-alarm next day and time sensors (`sensor.<screen>_alarm_1_next`, `sensor.<screen>_alarm_2_next`) and top
+  bar items (`Next alarm 1`, `Next alarm 2`) shown only while enabled.
+
 ## 0.3.0 - 2026-11-14
 - The tile is a night clock: the time in a ring that fills in towards the alarm's sun, how long there is left to
   sleep, purple at night and amber in the last hour. It can take a whole page.
