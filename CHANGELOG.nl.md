@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 - 2026-12-04
+- Portugees (Brazilië): de teksten van de plugin op het scherm en in de app. Met dank aan @fabiobrolo.
+- **Volgende wekker 1** en **Volgende wekker 2** voor de bovenbalk van een pagina: wanneer die wekker de volgende keer
+  afgaat ("Morgen 07:00"), amber in het laatste uur, de bel terwijl hij afgaat; niets terwijl hij uit staat.
+- Twee nieuwe sensoren, `sensor.<scherm>_alarm_1_next` en `_alarm_2_next`: dezelfde woorden, voor een dashboard.
+
 ## 0.4.1 - 2026-12-04
 - De kaart op een liggend scherm dat er te laag voor is (de Guition 4,3-inch in landscape): de ring links, de pillen,
   de dagen in twee rijen en de schakelaar ernaast, zodat er onderaan niets meer afvalt. Overal past de ring zich nu

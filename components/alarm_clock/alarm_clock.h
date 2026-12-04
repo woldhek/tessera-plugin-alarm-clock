@@ -80,6 +80,10 @@ class AlarmClock : public Component, public tessera::Plugin, public Alarms {
     days_[index] = days;
     alarm_ringing_[index] = ringing;
   }
+  // Optional: a text sensor per alarm with its next day and time in words ("Tomorrow 07:00"), empty while it is off.
+  void set_alarm_next(int index, text_sensor::TextSensor *next) {
+    if (index >= 0 && index < ALARMS) alarm_next_[index] = next;
+  }
 
   // An alarm as its entities say it is now, and a change from the glass.
   int hour(int alarm) const override { return time_[alarm]->hour; }
@@ -105,6 +109,8 @@ class AlarmClock : public Component, public tessera::Plugin, public Alarms {
   // Words for the glass: an alarm's days ("Mon–Fri", "Weekend", "Once"), and when it rings ("Rings in 9 h 30 min").
   std::string days_words(uint8_t days) const;
   std::string until_words(uint32_t at, uint32_t now) const;
+  // A moment short, for a top bar and the sensors of each alarm: "Today 07:00", "Tomorrow 07:00", "Mo 07:00".
+  std::string next_short(uint32_t at) const;
   // "8 h 20 min left to sleep" (brief: "8 h 20 left"), and a greeting for the time of day ("Good morning").
   std::string sleep_words(uint32_t seconds, bool brief = false) const;
   std::string greeting(uint32_t now) const;
@@ -125,6 +131,7 @@ class AlarmClock : public Component, public tessera::Plugin, public Alarms {
   void quiet_();
   void publish_ringing_(bool on);
   int minutes_(number::Number *n, int fallback) const;
+  tessera::BarItem bar_item_(int alarm) const;
 
   datetime::TimeEntity *time_[ALARMS]{};
   switch_::Switch *enabled_[ALARMS]{};
@@ -132,6 +139,7 @@ class AlarmClock : public Component, public tessera::Plugin, public Alarms {
   binary_sensor::BinarySensor *alarm_ringing_[ALARMS]{};
   binary_sensor::BinarySensor *ringing_sensor_{};
   text_sensor::TextSensor *next_sensor_{};
+  text_sensor::TextSensor *alarm_next_[ALARMS]{};
   switch_::Switch *snooze_switch_{};
   number::Number *snooze_minutes_{}, *ring_minutes_{};
 
@@ -145,6 +153,8 @@ class AlarmClock : public Component, public tessera::Plugin, public Alarms {
   uint32_t checked_minute_ = 0;  // the minute of the clock the alarms were last looked at
   uint32_t looked_ = 0;          // the second the next alarm was last worked out
   uint32_t next_told_ = 1;       // the next alarm Home Assistant was told (1: nothing yet)
+  uint32_t alarm_next_told_[ALARMS]{1, 1};  // the same for each alarm's own sensor
+  int alarm_next_day_ = -1;      // the day of the month those words were made on ("Tomorrow" changes at midnight)
   struct Remote {
     int tile = -1;
     tessera::Text ids[REMOTE_IDS];

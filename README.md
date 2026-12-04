@@ -41,6 +41,9 @@ with any speaker and any sound you like. And another screen can show and set thi
   the same card, and every change goes to that screen through Home Assistant. Nothing rings on this screen; while
   that screen rings, a tap on the tile stops it. (Each option can also be set by hand: that screen's entities
   *Alarm 1 time*, *Alarm 1*, *Alarm 1 days*, the same for alarm 2, *Alarm ringing*, *Next alarm* and *Stop alarm*.)
+- **In a page's top bar** (Layout, the page's top bar, From plugins: *Next alarm 1* or *2*): when that alarm goes
+  off next ("Tomorrow 07:00", "Mo 07:00"), amber in its last hour, a moon and the time while it is snoozed, the bell
+  while it rings. Nothing while the alarm is off.
 - **No days chosen**: the alarm rings once, at its next time, and turns itself off.
 - **When an alarm goes off** the screen lights up, also from standby and at night: a sun rises over the popup's edge
   and breathes, with "Good morning" (or afternoon, evening) and the time. **Stop** ends it. The snooze key (a moon and
@@ -100,6 +103,7 @@ The screen's device gets these entities (`<screen>` is the screen's name):
 | `binary_sensor.<screen>_alarm_ringing` | On while any alarm rings (a test too), off while it is snoozed and when it stops. |
 | `binary_sensor.<screen>_alarm_1_ringing`, `binary_sensor.<screen>_alarm_2_ringing` | The same for each alarm on its own. |
 | `sensor.<screen>_next_alarm` | When the next alarm goes off, as a timestamp. |
+| `sensor.<screen>_alarm_1_next`, `sensor.<screen>_alarm_2_next` | When that alarm goes off next, in words for a dashboard ("Tomorrow 07:00", "Mo 07:00"); empty while it is off. |
 | `button.<screen>_stop_alarm`, `button.<screen>_snooze_alarm` | Stop or snooze the alarm that rings. |
 | `button.<screen>_ring_alarm` | Make the screen ring now. |
 
