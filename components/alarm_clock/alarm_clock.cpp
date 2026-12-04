@@ -1009,6 +1009,8 @@ void AlarmClock::setup() {
   add_tile("alarm", [this]() { return new NightTile(this, false); });
   add_tile("remote", [this]() { return new NightTile(this, true); });
   add_card("alarm", [this]() { return new AlarmCard(this); });
+  add_bar_item("alarm_1", [this]() { return bar_item_(0); });
+  add_bar_item("alarm_2", [this]() { return bar_item_(1); });
 }
 
 void AlarmClock::keep_remote(int tile, const std::string ids[REMOTE_IDS]) {
@@ -1085,6 +1087,40 @@ std::string AlarmClock::days_words(uint8_t days) const {
     s += text(DAY_KEYS[i]);
   }
   return s;
+}
+
+std::string AlarmClock::next_short(uint32_t at) const {
+  if (!at) return "";
+  const int32_t days = tessera::days_from_today(at);
+  std::string day;
+  if (days == 0) day = text("today");
+  else if (days == 1) day = tessera::days_text(1);
+  else if (days < 7) day = text(DAY_KEYS[day_index(tessera::local_time(at))]);
+  else day = tessera::date_text(at);
+  return tessera::fill(tessera::fill(text("on_day"), "day", day).c_str(), "time", tessera::clock_text(at));
+}
+
+// An item for a page's top bar: the bell while this alarm rings, the moon of a snooze till it rings again, else when it
+// goes off next; nothing while it is off.
+tessera::BarItem AlarmClock::bar_item_(int alarm) const {
+  tessera::BarItem item;
+  const uint32_t now = tessera::epoch();
+  if (!now) return item;
+  if (ringing_ && ring_alarm_ == alarm) {
+    item.shown = true;
+    item.icon = ICON_RING;
+    item.text = text("ring_now");
+    item.tone = tessera::Tone::ALERT;
+    return item;
+  }
+  const bool asleep = snoozed() && ring_alarm_ == alarm;
+  const uint32_t at = asleep ? snooze_until_ : next_of(alarm, now);
+  if (!at) return item;
+  item.shown = true;
+  item.icon = asleep ? ICON_SLEEP : ICON_ALARM;
+  item.text = next_short(at);
+  item.tone = asleep || at <= now + LAST_HOUR ? tessera::Tone::BUSY : tessera::Tone::NORMAL;
+  return item;
 }
 
 std::string AlarmClock::until_words(uint32_t at, uint32_t now) const {
@@ -1186,14 +1222,26 @@ void AlarmClock::on_interval(uint32_t now_ms) {
       break;
     }
   }
-  // Tell Home Assistant when the next one goes off, when that changed.
-  if (now != looked_ && next_sensor_ != nullptr) {
+  // Tell Home Assistant when the next one goes off, when that changed; and each alarm's own words, again at midnight
+  // too ("Tomorrow" becomes "Today").
+  if (now != looked_) {
     looked_ = now;
-    const uint32_t next = next_alarm(now);
-    if (next != next_told_) {
-      next_told_ = next;
-      next_sensor_->publish_state(next ? iso_utc(next) : std::string());
+    if (next_sensor_ != nullptr) {
+      const uint32_t next = next_alarm(now);
+      if (next != next_told_) {
+        next_told_ = next;
+        next_sensor_->publish_state(next ? iso_utc(next) : std::string());
+      }
     }
+    const int today = tessera::local_time(now).day;
+    for (int a = 0; a < ALARMS; ++a) {
+      if (alarm_next_[a] == nullptr) continue;
+      const uint32_t at = snoozed() && ring_alarm_ == a ? snooze_until_ : next_of(a, now);
+      if (at == alarm_next_told_[a] && (!at || today == alarm_next_day_)) continue;
+      alarm_next_told_[a] = at;
+      alarm_next_[a]->publish_state(next_short(at));
+    }
+    alarm_next_day_ = today;
   }
   if (!published_) publish_ringing_(ringing_);
 }

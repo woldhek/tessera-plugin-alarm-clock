@@ -45,6 +45,9 @@ tonen en instellen, met de tegel **Wekker van een ander scherm**.
   dit scherm gaat niets af; terwijl dat scherm afgaat, stopt een tik op de tegel hem. (Elke optie kan ook met de hand:
   de entiteiten *Alarm 1 time*, *Alarm 1*, *Alarm 1 days* van dat scherm, hetzelfde voor wekker 2, *Alarm ringing*,
   *Next alarm* en *Stop alarm*.)
+- **In de bovenbalk van een pagina** (Layout, de bovenbalk van de pagina, From plugins: *Volgende wekker 1* of *2*):
+  wanneer die wekker de volgende keer afgaat ("Morgen 07:00", "ma 07:00"), amber in het laatste uur, een maan en de
+  tijd terwijl hij sluimert, de bel terwijl hij afgaat. Niets terwijl de wekker uit staat.
 - **Geen dagen gekozen**: de wekker gaat één keer af, op zijn eerstvolgende tijd, en zet zichzelf uit.
 - **Als een wekker afgaat** gaat het scherm aan, ook vanuit stand-by en 's nachts: een zon komt op boven de rand van
   de popup en ademt, met "Goedemorgen" (of middag, avond) en de tijd. **Stop** beëindigt hem. De sluimertoets (een maan
@@ -107,6 +110,7 @@ Het apparaat van het scherm krijgt deze entiteiten (`<scherm>` is de naam van he
 | `binary_sensor.<scherm>_alarm_ringing` | Aan terwijl een wekker afgaat (ook een test), uit terwijl hij sluimert en als hij stopt. |
 | `binary_sensor.<scherm>_alarm_1_ringing`, `binary_sensor.<scherm>_alarm_2_ringing` | Hetzelfde voor elke wekker apart. |
 | `sensor.<scherm>_next_alarm` | Wanneer de volgende wekker afgaat, als tijdstip. |
+| `sensor.<scherm>_alarm_1_next`, `sensor.<scherm>_alarm_2_next` | Wanneer die wekker de volgende keer afgaat, in woorden voor een dashboard ("Morgen 07:00", "ma 07:00"); leeg terwijl hij uit staat. |
 | `button.<scherm>_stop_alarm`, `button.<scherm>_snooze_alarm` | Stop of sluimer de wekker die afgaat. |
 | `button.<scherm>_ring_alarm` | Laat het scherm nu afgaan. |
 

@@ -62,6 +62,7 @@ ALARM_SCHEMA = cv.Schema(
         cv.Required(CONF_ENABLED): cv.use_id(switch.Switch),
         cv.Required(CONF_DAYS): cv.use_id(text.Text),
         cv.Required(CONF_RINGING): cv.use_id(binary_sensor.BinarySensor),
+        cv.Optional(CONF_NEXT): cv.use_id(text_sensor.TextSensor),
     }
 )
 
@@ -104,6 +105,8 @@ async def to_code(config):
                 await cg.get_variable(alarm[CONF_RINGING]),
             )
         )
+        if CONF_NEXT in alarm:
+            cg.add(var.set_alarm_next(index, await cg.get_variable(alarm[CONF_NEXT])))
     if CONF_SPEAKER in config:
         cg.add(var.set_speaker(await cg.get_variable(config[CONF_SPEAKER])))
         for index, path in tones():

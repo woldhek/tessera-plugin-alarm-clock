@@ -112,6 +112,15 @@ text_sensor:
     name: "Next alarm"
     icon: mdi:alarm
     device_class: timestamp
+  # Each alarm's next day and time in words ("Tomorrow 07:00", "Mo 07:00"), empty while it is off: for a dashboard.
+  - platform: template
+    id: alarm_clock_next_1
+    name: "Alarm 1 next"
+    icon: mdi:alarm
+  - platform: template
+    id: alarm_clock_next_2
+    name: "Alarm 2 next"
+    icon: mdi:alarm
 
 # Keys for Home Assistant: stop or snooze the alarm that rings, or make the screen ring now (a test, or an automation's
 # own reason to wake someone).
@@ -140,5 +149,5 @@ alarm_clock:
   snooze_minutes: alarm_clock_snooze_minutes
   ring_minutes: alarm_clock_ring_minutes
   alarms:
-    - { time: alarm_clock_time_1, enabled: alarm_clock_on_1, days: alarm_clock_days_1, ringing: alarm_clock_ringing_1 }
-    - { time: alarm_clock_time_2, enabled: alarm_clock_on_2, days: alarm_clock_days_2, ringing: alarm_clock_ringing_2 }
+    - { time: alarm_clock_time_1, enabled: alarm_clock_on_1, days: alarm_clock_days_1, ringing: alarm_clock_ringing_1, next: alarm_clock_next_1 }
+    - { time: alarm_clock_time_2, enabled: alarm_clock_on_2, days: alarm_clock_days_2, ringing: alarm_clock_ringing_2, next: alarm_clock_next_2 }
