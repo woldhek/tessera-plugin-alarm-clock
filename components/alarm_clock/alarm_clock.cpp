@@ -722,6 +722,7 @@ class AlarmCard : public tessera::Card {
     lv_arc_set_rotation(dial_, 270);
     lv_arc_set_bg_angles(dial_, 0, 360);
     lv_arc_set_range(dial_, 0, STEPS - 1);
+    lv_arc_set_change_rate(dial_, 10000);
     lv_obj_add_event_cb(dial_, &AlarmCard::dialled, LV_EVENT_ALL, this);
 
     // Its days, Monday first, as round keys: in one row, or lying in two.
@@ -753,7 +754,12 @@ class AlarmCard : public tessera::Card {
     other_.take(data);
     paint();
   }
-  void on_tick(uint32_t) override { paint(); }
+  //Don't paint if dragging arc
+  void on_tick(uint32_t) override {
+  if (!dragging_) {
+    paint();
+    }
+  }
   void on_theme() override { paint(); }
 
   void on_tap() override {
@@ -795,16 +801,30 @@ class AlarmCard : public tessera::Card {
 
   // The dial: while a finger turns it the time follows it, and it is written when the finger lets go.
   static void dialled(lv_event_t *e) {
-    auto *card = static_cast<AlarmCard *>(lv_event_get_user_data(e));
-    const lv_event_code_t code = lv_event_get_code(e);
-    if (code == LV_EVENT_VALUE_CHANGED) {
-      card->dragging_ = true;
-      card->dragged_ = lv_arc_get_value(card->dial_) * 5;
-      card->paint();
-    } else if ((code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) && card->dragging_) {
-      card->dragging_ = false;
-      card->source().set_time(card->chosen_, card->dragged_ / 60, card->dragged_ % 60);
-      card->paint();
+  auto *card = static_cast<AlarmCard *>(lv_event_get_user_data(e));
+  const lv_event_code_t code = lv_event_get_code(e);
+
+  if (code == LV_EVENT_VALUE_CHANGED) {
+    const int value = lv_arc_get_value(card->dial_);
+
+    //ESP_LOGW("alarm_clock", "ARC VALUE CHANGED: %d", value);
+
+    card->dragging_ = true;
+    card->dragged_ = value * 5;
+    //Only paint the dial and time in the center when dragging
+    card->paint_dial();
+  } else if ((code == LV_EVENT_RELEASED ||
+              code == LV_EVENT_PRESS_LOST) && card->dragging_) {
+
+    card->dragging_ = false;
+
+    card->source().set_time(
+        card->chosen_,
+        card->dragged_ / 60,
+        card->dragged_ % 60
+    );
+    //Paint everything when dragging done
+    card->paint();
     }
   }
 
@@ -831,6 +851,55 @@ class AlarmCard : public tessera::Card {
     ui::set_text(p.time, time);
   }
 
+    // Update only the visuals that change while dragging the dial.
+  void paint_dial() {
+    Alarms &alarms = source();
+    const int a = chosen_;
+    const uint32_t now = tessera::epoch();
+    const int h = dragging_ ? dragged_ / 60 : alarms.hour(a);
+    const int m = dragging_ ? dragged_ % 60 : alarms.minute(a);
+    const bool on = alarms.enabled(a);
+
+    char text[8];
+    if (twelve_) snprintf(text, sizeof text, "%d", h % 12 ? h % 12 : 12);
+    else snprintf(text, sizeof text, "%02d", h);
+    ui::set_text(hours_, text);
+
+    snprintf(text, sizeof text, "%02d", m);
+    ui::set_text(minutes_, text);
+
+    ui::set_text(half_, twelve_ ? plugin_->text(h < 12 ? "am" : "pm") : "");
+    ui::set_color(hours_, on || dragging_ ? theme::INK : theme::MUTED);
+    ui::set_color(minutes_, on || dragging_ ? theme::INK : theme::MUTED);
+
+    // Ring: midnight at the top, alarm time at the sun.
+    const int at = (h * 60 + m) * 360 / 1440;
+    int from = at - 120;
+
+    if (now) {
+      const tessera::LocalTime t = tessera::local_time(now);
+      from = (t.hour * 60 + t.minute) * 360 / 1440;
+    }
+
+    const int to = at > from ? at : at + 360;
+    ring_.span(from, to, on || dragging_ ? theme::MARK_PURPLE : theme::BUTTON);
+
+    int x, y;
+    ring_.point(from, x, y);
+    move_disc(now_, x, y);
+    hide(now_, !now);
+    ui::set_fill(now_, tessera::Tone::NORMAL, theme::INK);
+
+    ring_.point(at, x, y);
+    move_disc(sun_, x, y);
+    ui::set_fill(
+        sun_, tessera::Tone::NORMAL,
+        on || dragging_ ? theme::MARK_AMBER : theme::BUTTON);
+
+    if (!dragging_ && !lv_obj_has_state(dial_, LV_STATE_PRESSED))
+      lv_arc_set_value(dial_, (h * 60 + m) / 5);
+  }
+  //Paint everything
   void paint() {
     Alarms &alarms = source();
     const int a = chosen_;
@@ -850,17 +919,8 @@ class AlarmCard : public tessera::Card {
       fit_pill(p, i, on || moving ? time_of(moving ? dragged_ / 60 : alarms.hour(i), moving ? dragged_ % 60 : alarms.minute(i))
                                   : std::string(plugin_->text("off")));
     }
-    const int h = dragging_ ? dragged_ / 60 : alarms.hour(a), m = dragging_ ? dragged_ % 60 : alarms.minute(a);
     const bool on = alarms.enabled(a);
-    char text[8];
-    if (twelve_) snprintf(text, sizeof text, "%d", h % 12 ? h % 12 : 12);
-    else snprintf(text, sizeof text, "%02d", h);
-    ui::set_text(hours_, text);
-    snprintf(text, sizeof text, "%02d", m);
-    ui::set_text(minutes_, text);
-    ui::set_text(half_, twelve_ ? plugin_->text(h < 12 ? "am" : "pm") : "");
-    ui::set_color(hours_, on || dragging_ ? theme::INK : theme::MUTED);
-    ui::set_color(minutes_, on || dragging_ ? theme::INK : theme::MUTED);
+    paint_dial();
     colon_.paint(theme::MUTED);
     for (int i = 0; i < 2; ++i) {
       ups_[i].paint(theme::BUTTON, theme::MUTED, false);
@@ -868,25 +928,6 @@ class AlarmCard : public tessera::Card {
       lv_obj_set_style_border_width(ups_[i].block, 0, 0);
       lv_obj_set_style_border_width(downs_[i].block, 0, 0);
     }
-    // The ring of the day, midnight at the top: the night from now until the alarm in purple, a dot for now, the sun on
-    // the alarm's time. Without a clock yet, the eight hours before it.
-    const int at = (h * 60 + m) * 360 / 1440;
-    int from = at - 120;
-    if (now) {
-      const tessera::LocalTime t = tessera::local_time(now);
-      from = (t.hour * 60 + t.minute) * 360 / 1440;
-    }
-    const int to = at > from ? at : at + 360;
-    ring_.span(from, to, on || dragging_ ? theme::MARK_PURPLE : theme::BUTTON);
-    int x, y;
-    ring_.point(from, x, y);
-    move_disc(now_, x, y);
-    hide(now_, !now);
-    ui::set_fill(now_, tessera::Tone::NORMAL, theme::INK);
-    ring_.point(at, x, y);
-    move_disc(sun_, x, y);
-    ui::set_fill(sun_, tessera::Tone::NORMAL, on || dragging_ ? theme::MARK_AMBER : theme::BUTTON);
-    if (!dragging_ && !lv_obj_has_state(dial_, LV_STATE_PRESSED)) lv_arc_set_value(dial_, (h * 60 + m) / 5);
 
     const uint8_t days = alarms.days(a);
     for (int i = 0; i < 7; ++i) {
