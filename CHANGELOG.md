@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 - 2026-12-04
+- Portuguese (Brazil): the plugin's texts on the screen and in the app. Thanks to @fabiobrolo.
+- **Next alarm 1** and **Next alarm 2** for a page's top bar: when that alarm goes off next ("Tomorrow 07:00"), amber
+  in its last hour, the bell while it rings; nothing while it is off.
+- Two new sensors, `sensor.<screen>_alarm_1_next` and `_alarm_2_next`: the same words, for a dashboard.
+
 ## 0.4.1 - 2026-12-04
 - The card on a lying screen too low for it (the Guition 4.3-inch in landscape): the ring at the left, the pills, the
   days in two rows and the switch beside it, so nothing is cut off at the bottom. Everywhere the ring now gives way to

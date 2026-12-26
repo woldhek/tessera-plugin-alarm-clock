@@ -3,7 +3,7 @@
 # an entity of the screen too, so Home Assistant can read and set it, and act when it rings (any speaker, any sound).
 # Every name, label and hint below is a key into translations/<language>.json, part "app".
 id: alarm_clock
-version: 0.4.1
+version: 0.4.2
 # 0.29: the alarm rings louder than the screen (tessera::audio::raise_volume) and the clock's digits fonts; 0.26: the
 # tile of another screen's alarm (entity options that say what they are for, Fill from a device).
 api: "0.29"
@@ -54,6 +54,11 @@ tiles:
 
 cards:
   - { id: alarm, name: card_name }
+
+# Each alarm in a page's top bar: when it goes off next, while it is on.
+bar_items:
+  - { id: alarm_1, label: bar_alarm_1, icon: alarm, example: bar_alarm_1_example }
+  - { id: alarm_2, label: bar_alarm_2, icon: alarm, example: bar_alarm_2_example }
 
 # The alarm's own sound, on a screen with a speaker (from its board or another plugin): on by default.
 parts:

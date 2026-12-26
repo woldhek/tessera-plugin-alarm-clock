@@ -94,6 +94,10 @@
     "setting_tone": "Wekkertoon",
     "setting_tone_hint": "Eigen geluid: sounds/own.wav in de map van de plugin bij het bouwen.",
     "setting_volume": "Wekkervolume",
-    "setting_volume_hint": "Hoe hard hij afgaat; nooit zachter dan het scherm. 0: het volume van het scherm zelf."
+    "setting_volume_hint": "Hoe hard hij afgaat; nooit zachter dan het scherm. 0: het volume van het scherm zelf.",
+    "bar_alarm_1": "Volgende wekker 1",
+    "bar_alarm_1_example": "Morgen 07:00",
+    "bar_alarm_2": "Volgende wekker 2",
+    "bar_alarm_2_example": "za 08:00"
   }
 }
