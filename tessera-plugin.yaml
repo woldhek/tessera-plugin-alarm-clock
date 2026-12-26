@@ -3,7 +3,7 @@
 # an entity of the screen too, so Home Assistant can read and set it, and act when it rings (any speaker, any sound).
 # Every name, label and hint below is a key into translations/<language>.json, part "app".
 id: alarm_clock
-version: 0.5.0
+version: 0.5.1
 # 0.29: the alarm rings louder than the screen (tessera::audio::raise_volume) and the clock's digits fonts; 0.26: the
 # tile of another screen's alarm (entity options that say what they are for, Fill from a device).
 api: "0.29"

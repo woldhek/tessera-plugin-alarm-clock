@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.1 - 2026-12-26
+- 0.5.0 did not build on a screen (a type mix-up in the hollow sun); it does now.
+
 ## 0.5.0 - 2026-12-26
 - **Skip the next one**: a key beside the switch leaves out an alarm's next time once, its days stay. The day turns to a
   ring of amber, the sun hollow, and the row says when it rings after; **Undo** takes it back. It ends by itself once

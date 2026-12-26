@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.1 - 2026-12-26
+- 0.5.0 bouwde niet op een scherm (een typefout in de holle zon); nu wel.
+
 ## 0.5.0 - 2026-12-26
 - **Sla de volgende over**: een toets naast de schakelaar laat de eerstvolgende keer van een wekker één keer vallen,
   zijn dagen blijven. De dag wordt een ring van amber, de zon hol, en de rij zegt wanneer hij daarna afgaat; **Toch
