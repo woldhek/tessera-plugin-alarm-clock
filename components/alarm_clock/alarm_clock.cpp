@@ -722,6 +722,7 @@ class AlarmCard : public tessera::Card {
     lv_arc_set_rotation(dial_, 270);
     lv_arc_set_bg_angles(dial_, 0, 360);
     lv_arc_set_range(dial_, 0, STEPS - 1);
+    // The sun stays under the finger however fast it moves (LVGL's own limit is 720 degrees a second).
     lv_arc_set_change_rate(dial_, 10000);
     lv_obj_add_event_cb(dial_, &AlarmCard::dialled, LV_EVENT_ALL, this);
 
@@ -754,11 +755,9 @@ class AlarmCard : public tessera::Card {
     other_.take(data);
     paint();
   }
-  //Don't paint if dragging arc
+  // Not while a finger turns the dial: a paint would set the dial to the alarm's time again and the sun would jump.
   void on_tick(uint32_t) override {
-  if (!dragging_) {
-    paint();
-    }
+    if (!dragging_) paint();
   }
   void on_theme() override { paint(); }
 
@@ -800,31 +799,18 @@ class AlarmCard : public tessera::Card {
   Alarms &source() { return remote_ ? static_cast<Alarms &>(other_) : *plugin_; }
 
   // The dial: while a finger turns it the time follows it, and it is written when the finger lets go.
+  // While it turns only the dial, the time in it and the chosen pill follow (paint_dial); everything when it lets go.
   static void dialled(lv_event_t *e) {
-  auto *card = static_cast<AlarmCard *>(lv_event_get_user_data(e));
-  const lv_event_code_t code = lv_event_get_code(e);
-
-  if (code == LV_EVENT_VALUE_CHANGED) {
-    const int value = lv_arc_get_value(card->dial_);
-
-    //ESP_LOGW("alarm_clock", "ARC VALUE CHANGED: %d", value);
-
-    card->dragging_ = true;
-    card->dragged_ = value * 5;
-    //Only paint the dial and time in the center when dragging
-    card->paint_dial();
-  } else if ((code == LV_EVENT_RELEASED ||
-              code == LV_EVENT_PRESS_LOST) && card->dragging_) {
-
-    card->dragging_ = false;
-
-    card->source().set_time(
-        card->chosen_,
-        card->dragged_ / 60,
-        card->dragged_ % 60
-    );
-    //Paint everything when dragging done
-    card->paint();
+    auto *card = static_cast<AlarmCard *>(lv_event_get_user_data(e));
+    const lv_event_code_t code = lv_event_get_code(e);
+    if (code == LV_EVENT_VALUE_CHANGED) {
+      card->dragging_ = true;
+      card->dragged_ = lv_arc_get_value(card->dial_) * 5;
+      card->paint_dial();
+    } else if ((code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) && card->dragging_) {
+      card->dragging_ = false;
+      card->source().set_time(card->chosen_, card->dragged_ / 60, card->dragged_ % 60);
+      card->paint();
     }
   }
 
@@ -851,7 +837,7 @@ class AlarmCard : public tessera::Card {
     ui::set_text(p.time, time);
   }
 
-    // Update only the visuals that change while dragging the dial.
+  // What a turn of the dial changes: the time in the ring, the ring and its sun, and the chosen pill's time.
   void paint_dial() {
     Alarms &alarms = source();
     const int a = chosen_;
@@ -898,8 +884,10 @@ class AlarmCard : public tessera::Card {
 
     if (!dragging_ && !lv_obj_has_state(dial_, LV_STATE_PRESSED))
       lv_arc_set_value(dial_, (h * 60 + m) / 5);
+    else if (dragging_)
+      fit_pill(pills_[a], a, time_of(h, m));
   }
-  //Paint everything
+  // Everything.
   void paint() {
     Alarms &alarms = source();
     const int a = chosen_;

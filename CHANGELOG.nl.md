@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.4.2 - 2026-12-04
+## 0.4.2 - 2026-12-26
+- De zon blijft onder je vinger als je hem over de ring sleept, en de rest van de kaart staat intussen stil. Met dank
+  aan @slarti42.
 - Portugees (Brazilië): de teksten van de plugin op het scherm en in de app. Met dank aan @fabiobrolo.
 - **Volgende wekker 1** en **Volgende wekker 2** voor de bovenbalk van een pagina: wanneer die wekker de volgende keer
   afgaat ("Morgen 07:00"), amber in het laatste uur, de bel terwijl hij afgaat; niets terwijl hij uit staat.

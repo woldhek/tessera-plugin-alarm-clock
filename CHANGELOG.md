@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.4.2 - 2026-12-04
+## 0.4.2 - 2026-12-26
+- The sun stays under the finger while you drag it round the ring, and the rest of the card holds still meanwhile.
+  Thanks to @slarti42.
 - Portuguese (Brazil): the plugin's texts on the screen and in the app. Thanks to @fabiobrolo.
 - **Next alarm 1** and **Next alarm 2** for a page's top bar: when that alarm goes off next ("Tomorrow 07:00"), amber
   in its last hour, the bell while it rings; nothing while it is off.
