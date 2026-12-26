@@ -586,7 +586,7 @@ class NightTile : public tessera::Tile {
     ring_.span(0, filled, tint);
     hide(sun_, !sun);
     lv_obj_set_style_bg_opa(sun_, hollow ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(sun_, hollow ? std::max(2, lv_obj_get_style_width(sun_, LV_PART_MAIN) / 6) : 0, 0);
+    lv_obj_set_style_border_width(sun_, hollow ? std::max<int32_t>(2, lv_obj_get_style_width(sun_, LV_PART_MAIN) / 6) : 0, 0);
     lv_obj_set_style_border_color(sun_, ui::color(theme::MARK_AMBER), 0);
     hide(now_, !dot);
     if (dot) {
@@ -933,7 +933,7 @@ class AlarmCard : public tessera::Card {
     move_disc(sun_, x, y);
     ui::set_fill(sun_, tessera::Tone::NORMAL, on || dragging_ ? theme::MARK_AMBER : theme::BUTTON);
     lv_obj_set_style_bg_opa(sun_, skipping ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(sun_, skipping ? std::max(2, lv_obj_get_style_width(sun_, LV_PART_MAIN) / 8) : 0, 0);
+    lv_obj_set_style_border_width(sun_, skipping ? std::max<int32_t>(2, lv_obj_get_style_width(sun_, LV_PART_MAIN) / 8) : 0, 0);
     lv_obj_set_style_border_color(sun_, ui::color(theme::MARK_AMBER), 0);
 
     if (!dragging_ && !lv_obj_has_state(dial_, LV_STATE_PRESSED))
