@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 - 2026-12-26
+- **Sla de volgende over**: een toets naast de schakelaar laat de eerstvolgende keer van een wekker één keer vallen,
+  zijn dagen blijven. De dag wordt een ring van amber, de zon hol, en de rij zegt wanneer hij daarna afgaat; **Toch
+  wel** draait het terug. Het vervalt vanzelf als die tijd voorbij is, of als de tijd, de dagen of de schakelaar van de
+  wekker veranderen. De nachtklok toont "Morgen uitslapen".
+- Twee nieuwe schakelaars, `switch.<scherm>_alarm_1_skip_next` en `_alarm_2_skip_next`, zodat een automatisering een
+  dag kan overslaan; de tegel van een ander scherm slaat er ook mee over (twee nieuwe opties, gevuld door Fill from a
+  device).
+- Het item in de bovenbalk en de sensoren van elke wekker zeggen wanneer hij echt afgaat: voorbij een overgeslagen keer.
+
 ## 0.4.2 - 2026-12-26
 - De zon blijft onder je vinger als je hem over de ring sleept, en de rest van de kaart staat intussen stil. Met dank
   aan @slarti42.

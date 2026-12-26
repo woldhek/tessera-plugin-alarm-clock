@@ -3,7 +3,7 @@
 # an entity of the screen too, so Home Assistant can read and set it, and act when it rings (any speaker, any sound).
 # Every name, label and hint below is a key into translations/<language>.json, part "app".
 id: alarm_clock
-version: 0.4.2
+version: 0.5.0
 # 0.29: the alarm rings louder than the screen (tessera::audio::raise_volume) and the clock's digits fonts; 0.26: the
 # tile of another screen's alarm (entity options that say what they are for, Fill from a device).
 api: "0.29"
@@ -51,6 +51,8 @@ tiles:
       - { id: ringing, kind: entity, domains: [binary_sensor], matches: [alarm_ringing], label: opt_ringing }
       - { id: next, kind: entity, domains: [sensor], matches: [next_alarm], label: opt_next }
       - { id: stop, kind: entity, domains: [button], matches: [stop_alarm], label: opt_stop }
+      - { id: skip_1, kind: entity, domains: [switch], matches: [alarm_1_skip_next], label: opt_skip_1 }
+      - { id: skip_2, kind: entity, domains: [switch], matches: [alarm_2_skip_next], label: opt_skip_2 }
 
 cards:
   - { id: alarm, name: card_name }

@@ -39,8 +39,16 @@ class Alarms {
   virtual int ring_alarm() const { return -1; }
   virtual uint32_t snooze_until() const { return 0; }
   virtual void stop() = 0;
-  // When an alarm goes off next (0 when it is off or the clock is not set), and the next of all (a snooze counts).
+  // Its next time is skipped: once, its days stay (the switch "Alarm 1 skip next").
+  virtual bool can_skip() const { return false; }   // there is a switch to skip with
+  virtual bool skipped(int /*alarm*/) const { return false; }
+  virtual void set_skipped(int /*alarm*/, bool /*on*/) {}
+  // When an alarm's next time is (0 when it is off or the clock is not set), whether it rings then or not.
   uint32_t next_of(int alarm, uint32_t now) const;
+  // When it rings next: past a time it skips (0 for an alarm of no days that skips its one time). And the time it skips.
+  uint32_t rings_at(int alarm, uint32_t now) const;
+  uint32_t skips_at(int alarm, uint32_t now) const { return skipped(alarm) ? next_of(alarm, now) : 0; }
+  // When the next alarm of all rings (a snooze counts).
   virtual uint32_t next_alarm(uint32_t now) const;
 };
 
@@ -81,6 +89,9 @@ class AlarmClock : public Component, public tessera::Plugin, public Alarms {
     alarm_ringing_[index] = ringing;
   }
   // Optional: a text sensor per alarm with its next day and time in words ("Tomorrow 07:00"), empty while it is off.
+  void set_alarm_skip(int index, switch_::Switch *skip) {
+    if (index >= 0 && index < ALARMS) skip_[index] = skip;
+  }
   void set_alarm_next(int index, text_sensor::TextSensor *next) {
     if (index >= 0 && index < ALARMS) alarm_next_[index] = next;
   }
@@ -93,6 +104,11 @@ class AlarmClock : public Component, public tessera::Plugin, public Alarms {
   void set_time(int alarm, int hour, int minute) override;
   void set_enabled(int alarm, bool on) override;
   void set_days(int alarm, uint8_t days) override;
+  bool can_skip() const override { return skip_[0] != nullptr; }
+  bool skipped(int alarm) const override {
+    return skip_[alarm] != nullptr && skip_[alarm]->state && enabled(alarm);
+  }
+  void set_skipped(int alarm, bool on) override;
 
   bool ringing() const override { return ringing_; }
   bool snoozed() const override { return !ringing_ && snooze_until_ != 0; }
@@ -103,13 +119,15 @@ class AlarmClock : public Component, public tessera::Plugin, public Alarms {
 
   // The entities of another screen's alarms that a tile "Alarm of another screen" was given, kept by the tile's index in
   // the layout so its card can set them. ids: in the order of REMOTE_OPTIONS (alarm_clock.cpp).
-  static constexpr int REMOTE_TILES = 4, REMOTE_IDS = 9;
+  static constexpr int REMOTE_TILES = 4, REMOTE_IDS = 11;
   void keep_remote(int tile, const std::string ids[REMOTE_IDS]);
   const tessera::Text *remote_ids(int tile) const;
   // Words for the glass: an alarm's days ("Mon–Fri", "Weekend", "Once"), and when it rings ("Rings in 9 h 30 min").
   std::string days_words(uint8_t days) const;
   std::string until_words(uint32_t at, uint32_t now) const;
   // A moment short, for a top bar and the sensors of each alarm: "Today 07:00", "Tomorrow 07:00", "Mo 07:00".
+  // An alarm's day in a word: the day of the week within a week, else the date.
+  std::string day_name(uint32_t at) const;
   std::string next_short(uint32_t at) const;
   // "8 h 20 min left to sleep" (brief: "8 h 20 left"), and a greeting for the time of day ("Good morning").
   std::string sleep_words(uint32_t seconds, bool brief = false) const;
@@ -140,6 +158,8 @@ class AlarmClock : public Component, public tessera::Plugin, public Alarms {
   binary_sensor::BinarySensor *ringing_sensor_{};
   text_sensor::TextSensor *next_sensor_{};
   text_sensor::TextSensor *alarm_next_[ALARMS]{};
+  switch_::Switch *skip_[ALARMS]{};
+  int32_t shape_[ALARMS]{-1, -1};   // each alarm's switch, days and time when last looked at: a change ends a skip
   switch_::Switch *snooze_switch_{};
   number::Number *snooze_minutes_{}, *ring_minutes_{};
 

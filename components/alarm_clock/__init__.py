@@ -32,6 +32,7 @@ CONF_DAYS = "days"
 CONF_SPEAKER = "speaker"
 CONF_SOUND_ON = "sound_on"
 CONF_TONE = "tone"
+CONF_SKIP = "skip"
 CONF_VOLUME = "volume"
 SOUNDS = Path(__file__).parent / "sounds"
 # The tones in the order of the select's options in parts/sound.yaml. own.wav may be missing: that tone then rings
@@ -63,6 +64,7 @@ ALARM_SCHEMA = cv.Schema(
         cv.Required(CONF_DAYS): cv.use_id(text.Text),
         cv.Required(CONF_RINGING): cv.use_id(binary_sensor.BinarySensor),
         cv.Optional(CONF_NEXT): cv.use_id(text_sensor.TextSensor),
+        cv.Optional(CONF_SKIP): cv.use_id(switch.Switch),
     }
 )
 
@@ -107,6 +109,8 @@ async def to_code(config):
         )
         if CONF_NEXT in alarm:
             cg.add(var.set_alarm_next(index, await cg.get_variable(alarm[CONF_NEXT])))
+        if CONF_SKIP in alarm:
+            cg.add(var.set_alarm_skip(index, await cg.get_variable(alarm[CONF_SKIP])))
     if CONF_SPEAKER in config:
         cg.add(var.set_speaker(await cg.get_variable(config[CONF_SPEAKER])))
         for index, path in tones():

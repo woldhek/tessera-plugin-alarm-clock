@@ -17,7 +17,7 @@ static const char *const DAY_NAMES[7] = {"mon", "tue", "wed", "thu", "fri", "sat
 static const char *const DAY_KEYS[7] = {"day_mon", "day_tue", "day_wed", "day_thu", "day_fri", "day_sat", "day_sun"};
 // Icons of Tessera's set: the alarm clock, the bell that rings, the arrows of the time, sleep for a snooze.
 static constexpr uint32_t ICON_ALARM = 0xF0020, ICON_RING = 0xF009E, ICON_UP = 0xF0143, ICON_DOWN = 0xF0140,
-                          ICON_SLEEP = 0xF04B2;
+                          ICON_SLEEP = 0xF04B2, ICON_SKIP = 0xF04AD, ICON_UNDO = 0xF17B3;
 // An alarm that nobody stops is snoozed again and again for at most this long after it first went off.
 static constexpr uint32_t GIVE_UP_S = 3600;
 
@@ -342,9 +342,9 @@ static Font digits_for(int width, int height) {
 // The tile "Alarm of another screen" reads the alarm entities of another screen with this plugin, chosen in its settings
 // (Fill from a device), and sets them through Home Assistant's actions. Nothing rings here: that screen rings.
 // The entity options of that tile, in the order of the ids the plugin keeps for its card.
-static const char *const REMOTE_OPTIONS[AlarmClock::REMOTE_IDS] = {"time_1", "time_2", "on_1",  "on_2", "days_1",
-                                                                   "days_2", "ringing", "next", "stop"};
-enum Remote : uint8_t { R_TIME = 0, R_ON = 2, R_DAYS = 4, R_RINGING = 6, R_NEXT = 7, R_STOP = 8 };
+static const char *const REMOTE_OPTIONS[AlarmClock::REMOTE_IDS] = {"time_1", "time_2", "on_1",  "on_2",   "days_1", "days_2",
+                                                                   "ringing", "next",  "stop", "skip_1", "skip_2"};
+enum Remote : uint8_t { R_TIME = 0, R_ON = 2, R_DAYS = 4, R_RINGING = 6, R_NEXT = 7, R_STOP = 8, R_SKIP = 9 };
 
 class RemoteAlarms : public Alarms {
  public:
@@ -372,6 +372,8 @@ class RemoteAlarms : public Alarms {
       }
       const char *on = entities[REMOTE_OPTIONS[R_ON + a]]["state"] | "";
       if (!strcmp(on, "on") || !strcmp(on, "off")) on_[a] = !strcmp(on, "on");
+      const char *skip = entities[REMOTE_OPTIONS[R_SKIP + a]]["state"] | "";
+      if (!strcmp(skip, "on") || !strcmp(skip, "off")) skip_[a] = !strcmp(skip, "on");
       JsonVariantConst days = entities[REMOTE_OPTIONS[R_DAYS + a]]["state"];
       if (days.is<const char *>() && strcmp(days.as<const char *>(), "unavailable") && strcmp(days.as<const char *>(), "unknown"))
         days_[a] = parse_days(days.as<const char *>());
@@ -386,6 +388,13 @@ class RemoteAlarms : public Alarms {
   bool enabled(int a) const override { return on_[a]; }
   uint8_t days(int a) const override { return days_[a]; }
   bool ringing() const override { return ringing_; }
+  bool can_skip() const override { return !ids_[R_SKIP].empty() && !ids_[R_SKIP + 1].empty(); }
+  bool skipped(int a) const override { return skip_[a] && on_[a]; }
+  void set_skipped(int a, bool on) override {
+    skip_[a] = on;
+    send_(on ? "switch.turn_on" : "switch.turn_off", ids_[R_SKIP + a], JsonDocument());
+    has_next_ = false;
+  }
   // That screen says when it rings next (a snooze counts); without its sensor, worked out from the alarms.
   uint32_t next_alarm(uint32_t now) const override {
     if (!has_next_) return Alarms::next_alarm(now);
@@ -428,7 +437,7 @@ class RemoteAlarms : public Alarms {
   }
   std::string ids_[AlarmClock::REMOTE_IDS];
   int hour_[ALARMS] = {7, 8}, minute_[ALARMS] = {0, 0};
-  bool on_[ALARMS] = {false, false};
+  bool on_[ALARMS] = {false, false}, skip_[ALARMS] = {false, false};
   uint8_t days_[ALARMS] = {WEEKDAYS, WEEKEND};
   bool ringing_ = false, seen_ = false, has_next_ = false;
   uint32_t next_ = 0;
@@ -516,7 +525,7 @@ class NightTile : public tessera::Tile {
     theme::Role tint = theme::MARK_PURPLE;
     uint32_t icon = ICON_MOON;
     int filled = 0;
-    bool sun = false, dot = false;
+    bool sun = false, dot = false, hollow = false;
     if (remote_ && !other_.known()) {
       // Nothing chosen yet, or that screen has not been heard from.
       first = plugin_->text(other_.chosen() ? "remote_wait" : "remote_choose");
@@ -534,6 +543,20 @@ class NightTile : public tessera::Tile {
       first = tessera::fill(plugin_->text("snoozed_until"), "time", tessera::clock_text(alarms.snooze_until()));
       filled = 360;
       sun = true;
+    } else if (const uint32_t skip = skipped_first(alarms, epoch)) {
+      // The next time is one that is skipped: a lie-in. An empty ring, the sun hollow, and when it rings after.
+      icon = ICON_SKIP;
+      hollow = sun = true;
+      const int32_t days = tessera::days_from_today(skip);
+      first = days == 0   ? std::string(plugin_->text("sleep_in_today"))
+              : days == 1 ? std::string(plugin_->text("sleep_in_tomorrow"))
+                          : tessera::fill(plugin_->text("sleep_in_day"), "day", plugin_->day_name(skip));
+      if (ui::text_width(first, Font::BODY) > room_) first = plugin_->text("sleep_in");
+      if (const uint32_t then = alarms.next_alarm(epoch)) {
+        second = tessera::fill(plugin_->text("then_at"), "when", plugin_->next_short(then));
+        if (ui::text_width(second, Font::BODY) > room_)
+          second = tessera::fill(plugin_->text("until_time"), "time", tessera::clock_text(then));
+      }
     } else if (const uint32_t at = epoch ? alarms.next_alarm(epoch) : 0) {
       const uint32_t left = at - epoch;
       sun = true;
@@ -562,6 +585,9 @@ class NightTile : public tessera::Tile {
     }
     ring_.span(0, filled, tint);
     hide(sun_, !sun);
+    lv_obj_set_style_bg_opa(sun_, hollow ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(sun_, hollow ? std::max(2, lv_obj_get_style_width(sun_, LV_PART_MAIN) / 6) : 0, 0);
+    lv_obj_set_style_border_color(sun_, ui::color(theme::MARK_AMBER), 0);
     hide(now_, !dot);
     if (dot) {
       int x, y;
@@ -589,6 +615,18 @@ class NightTile : public tessera::Tile {
 
  private:
   const Alarms &source() const { return remote_ ? static_cast<const Alarms &>(other_) : *plugin_; }
+
+  // The earliest time an alarm skips, when that comes before every alarm that rings; else 0.
+  static uint32_t skipped_first(const Alarms &alarms, uint32_t now) {
+    if (!now) return 0;
+    uint32_t first = 0;
+    for (int a = 0; a < ALARMS; ++a) {
+      const uint32_t at = alarms.skips_at(a, now);
+      if (at && (!first || at < first)) first = at;
+    }
+    const uint32_t rings = alarms.next_alarm(now);
+    return first && (!rings || first < rings) ? first : 0;
+  }
 
   AlarmClock *plugin_;
   bool remote_;
@@ -747,6 +785,14 @@ class AlarmCard : public tessera::Card {
     lv_obj_set_pos(status_, left + track_w + gap, y + (row - ui::line_height(Font::BODY_LARGE)) / 2);
     status_w_ = std::max(1, w - track_w - gap);
     lv_obj_set_width(status_, status_w_);
+    // At the row's right end: skip the next time once, or ring after all. As wide as the longer of its two words.
+    const int skip_h = std::max(1, row * 4 / 5);
+    const int skip_w = std::min(w / 2, ui::line_height(Font::ICON_SMALL) + ui::px(6) + 2 * ui::px(14) +
+                                           std::max(ui::text_width(plugin_->text("skip"), Font::BODY_LARGE),
+                                                    ui::text_width(plugin_->text("skip_undo"), Font::BODY_LARGE)));
+    skip_.make(c.parent, {left + w - skip_w, y + (row - skip_h) / 2, skip_w, skip_h}, Font::BODY_LARGE, ICON_SKIP);
+    status_full_ = status_w_;
+    status_short_ = std::max(1, status_w_ - skip_w - gap);
     paint();
   }
 
@@ -771,6 +817,11 @@ class AlarmCard : public tessera::Card {
       if (!pills_[i].box.has(p)) continue;
       if (i == a) alarms.set_enabled(i, !alarms.enabled(i));
       chosen_ = i;
+      paint();
+      return;
+    }
+    if (skip_shown_ && skip_.box.has(p)) {
+      alarms.set_skipped(a, !alarms.skipped(a));
       paint();
       return;
     }
@@ -867,7 +918,9 @@ class AlarmCard : public tessera::Card {
       from = (t.hour * 60 + t.minute) * 360 / 1440;
     }
 
-    const int to = at > from ? at : at + 360;
+    // A skipped time: no night before it, and its sun hollow.
+    const bool skipping = alarms.skipped(a) && !dragging_;
+    const int to = skipping ? from : at > from ? at : at + 360;
     ring_.span(from, to, on || dragging_ ? theme::MARK_PURPLE : theme::BUTTON);
 
     int x, y;
@@ -878,9 +931,10 @@ class AlarmCard : public tessera::Card {
 
     ring_.point(at, x, y);
     move_disc(sun_, x, y);
-    ui::set_fill(
-        sun_, tessera::Tone::NORMAL,
-        on || dragging_ ? theme::MARK_AMBER : theme::BUTTON);
+    ui::set_fill(sun_, tessera::Tone::NORMAL, on || dragging_ ? theme::MARK_AMBER : theme::BUTTON);
+    lv_obj_set_style_bg_opa(sun_, skipping ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
+    lv_obj_set_style_border_width(sun_, skipping ? std::max(2, lv_obj_get_style_width(sun_, LV_PART_MAIN) / 8) : 0, 0);
+    lv_obj_set_style_border_color(sun_, ui::color(theme::MARK_AMBER), 0);
 
     if (!dragging_ && !lv_obj_has_state(dial_, LV_STATE_PRESSED))
       lv_arc_set_value(dial_, (h * 60 + m) / 5);
@@ -901,6 +955,7 @@ class AlarmCard : public tessera::Card {
       lv_obj_set_style_border_width(p.block, chosen ? 0 : 1, 0);
       lv_obj_set_style_border_color(p.block, ui::color(theme::LINE), 0);
       hide(p.icon, !on);
+      ui::set_text(p.icon, ui::icon(alarms.skipped(i) ? ICON_SKIP : ICON_SUN));
       ui::set_color(p.name, on ? theme::INK : theme::MUTED);
       ui::set_color(p.time, on ? theme::INK : theme::MUTED);
       const bool moving = chosen && dragging_;
@@ -923,6 +978,14 @@ class AlarmCard : public tessera::Card {
       days_[i].paint(chosen ? (on ? theme::MARK_AMBER : theme::BUTTON) : theme::BUTTON,
                      chosen ? (on ? theme::SCRIM : theme::INK) : theme::MUTED, chosen);
     }
+    // The day of the time it skips: a ring of amber round its key instead of the fill.
+    if (const uint32_t skips = alarms.skips_at(a, now)) {
+      Key &k = days_[day_index(tessera::local_time(skips))];
+      k.paint(theme::MARK_AMBER, theme::MARK_AMBER, false);
+      lv_obj_set_style_border_width(k.block, 2, 0);
+      lv_obj_set_style_border_color(k.block, ui::color(theme::MARK_AMBER), 0);
+      lv_obj_set_pos(k.label, k.label_x - 2, k.label_y - 2);
+    }
 
     // The switch and its words.
     const bool asleep = alarms.snoozed() && alarms.ring_alarm() == a;
@@ -932,13 +995,27 @@ class AlarmCard : public tessera::Card {
     if (remote_ && !other_.known()) words = plugin_->text(other_.chosen() ? "remote_wait" : "remote_choose");
     else if (asleep) words = tessera::fill(plugin_->text("stop_snooze"), "time", tessera::clock_text(alarms.snooze_until()));
     else if (!on) words = plugin_->text("off");
-    else if (const uint32_t next = alarms.next_of(a, now)) words = plugin_->until_words(next, now);
+    else if (alarms.skipped(a)) {
+      const uint32_t then = alarms.rings_at(a, now);
+      words = then ? tessera::fill(plugin_->text("then_at"), "when", plugin_->next_short(then)) : std::string(plugin_->text("skipped"));
+    } else if (const uint32_t next = alarms.next_of(a, now)) words = plugin_->until_words(next, now);
     else words = plugin_->text("on");
-    if (on && !days && !asleep) words += plugin_->text("once_suffix");
+    if (on && !days && !asleep && !alarms.skipped(a)) words += plugin_->text("once_suffix");
+    // The key to skip: for an alarm that is on and has a next time, while it is not snoozed.
+    skip_shown_ = alarms.can_skip() && on && !asleep && (!remote_ || other_.known()) && alarms.next_of(a, now) != 0;
+    hide(skip_.block, !skip_shown_);
+    if (skip_shown_) {
+      const bool skipping = alarms.skipped(a);
+      ui::set_text(skip_.icon, ui::icon(skipping ? ICON_UNDO : ICON_SKIP));
+      skip_.set(plugin_->text(skipping ? "skip_undo" : "skip"));
+      skip_.paint(skipping ? theme::MARK_AMBER : theme::BUTTON, skipping ? theme::SCRIM : theme::INK);
+    }
+    status_w_ = skip_shown_ ? status_short_ : status_full_;
+    lv_obj_set_width(status_, status_w_);
     // Words too long for the row: a smaller face, then for a day ahead the day and the time alone ("Mon 16 Nov 07:00").
     Font face = Font::BODY_LARGE;
     if (ui::text_width(words, face) > status_w_) face = Font::BODY;
-    if (ui::text_width(words, face) > status_w_ && on && !asleep && !(remote_ && !other_.known())) {
+    if (ui::text_width(words, face) > status_w_ && on && !asleep && !alarms.skipped(a) && !(remote_ && !other_.known())) {
       if (const uint32_t next = alarms.next_of(a, now)) {
         if (next - now >= 24 * 3600) {
           const std::string day = tessera::days_from_today(next) == 1 ? tessera::days_text(1) : tessera::date_text(next);
@@ -954,7 +1031,9 @@ class AlarmCard : public tessera::Card {
   AlarmClock *plugin_;
   bool remote_ = false, twelve_ = false, dragging_ = false, wide_ = false;
   RemoteAlarms other_;
-  int chosen_ = 0, knob_travel_ = 0, pad_ = 0, icon_w_ = 0, dragged_ = 0, status_w_ = 1;
+  int chosen_ = 0, knob_travel_ = 0, pad_ = 0, icon_w_ = 0, dragged_ = 0, status_w_ = 1, status_full_ = 1, status_short_ = 1;
+  bool skip_shown_ = false;
+  Key skip_;
   Pill pills_[ALARMS];
   Ring ring_;
   Colon colon_;
@@ -1077,6 +1156,12 @@ void AlarmClock::set_enabled(int alarm, bool on) {
   if (!on && snoozed() && ring_alarm_ == alarm) stop();
 }
 
+void AlarmClock::set_skipped(int alarm, bool on) {
+  if (skip_[alarm] == nullptr) return;
+  if (on) skip_[alarm]->turn_on();
+  else skip_[alarm]->turn_off();
+}
+
 void AlarmClock::set_days(int alarm, uint8_t days) {
   auto call = days_[alarm]->make_call();
   call.set_value(days_text(days & EVERY_DAY));
@@ -1118,6 +1203,11 @@ std::string AlarmClock::days_words(uint8_t days) const {
   return s;
 }
 
+std::string AlarmClock::day_name(uint32_t at) const {
+  const int32_t days = tessera::days_from_today(at);
+  return days < 7 ? std::string(text(DAY_KEYS[day_index(tessera::local_time(at))])) : tessera::date_text(at);
+}
+
 std::string AlarmClock::next_short(uint32_t at) const {
   if (!at) return "";
   const int32_t days = tessera::days_from_today(at);
@@ -1143,10 +1233,10 @@ tessera::BarItem AlarmClock::bar_item_(int alarm) const {
     return item;
   }
   const bool asleep = snoozed() && ring_alarm_ == alarm;
-  const uint32_t at = asleep ? snooze_until_ : next_of(alarm, now);
+  const uint32_t at = asleep ? snooze_until_ : rings_at(alarm, now);
   if (!at) return item;
   item.shown = true;
-  item.icon = asleep ? ICON_SLEEP : ICON_ALARM;
+  item.icon = asleep ? ICON_SLEEP : skipped(alarm) ? ICON_SKIP : ICON_ALARM;
   item.text = next_short(at);
   item.tone = asleep || at <= now + LAST_HOUR ? tessera::Tone::BUSY : tessera::Tone::NORMAL;
   return item;
@@ -1197,11 +1287,17 @@ uint32_t Alarms::next_of(int a, uint32_t now) const {
   return 0;
 }
 
+uint32_t Alarms::rings_at(int a, uint32_t now) const {
+  const uint32_t at = next_of(a, now);
+  if (!at || !skipped(a)) return at;
+  return days(a) ? next_of(a, at) : 0;   // the time after the one it skips; an alarm of no days has none
+}
+
 uint32_t Alarms::next_alarm(uint32_t now) const {
   if (!now) return 0;
   uint32_t next = snoozed() ? snooze_until() : 0;
   for (int a = 0; a < ALARMS; ++a) {
-    const uint32_t when = next_of(a, now);
+    const uint32_t when = rings_at(a, now);
     if (when && (!next || when < next)) next = when;
   }
   return next;
@@ -1247,9 +1343,21 @@ void AlarmClock::on_interval(uint32_t now_ms) {
       const uint8_t on = days(a);
       if (on && !(on & (1 << day_index(t)))) continue;
       if (!on) enabled_[a]->turn_off();                             // an alarm without days rings once
+      if (skipped(a)) {
+        set_skipped(a, false);                                      // this was the time it skips: the next one rings
+        continue;
+      }
       if (!ringing_) ring_(a, now, true);
       break;
     }
+  }
+  // A skip is for the alarm as it was: a change of its switch, days or time ends it. Not in the first half minute, while
+  // the entities come back from what the screen kept.
+  for (int a = 0; a < ALARMS; ++a) {
+    const int32_t shape = (enabled(a) ? 1 << 20 : 0) | days(a) << 11 | (hour(a) * 60 + this->minute(a));
+    if (shape_[a] != shape && shape_[a] >= 0 && now_ms > 30000 && skip_[a] != nullptr && skip_[a]->state)
+      set_skipped(a, false);
+    shape_[a] = shape;
   }
   // Tell Home Assistant when the next one goes off, when that changed; and each alarm's own words, again at midnight
   // too ("Tomorrow" becomes "Today").
@@ -1265,7 +1373,7 @@ void AlarmClock::on_interval(uint32_t now_ms) {
     const int today = tessera::local_time(now).day;
     for (int a = 0; a < ALARMS; ++a) {
       if (alarm_next_[a] == nullptr) continue;
-      const uint32_t at = snoozed() && ring_alarm_ == a ? snooze_until_ : next_of(a, now);
+      const uint32_t at = snoozed() && ring_alarm_ == a ? snooze_until_ : rings_at(a, now);
       if (at == alarm_next_told_[a] && (!at || today == alarm_next_day_)) continue;
       alarm_next_told_[a] = at;
       alarm_next_[a]->publish_state(next_short(at));

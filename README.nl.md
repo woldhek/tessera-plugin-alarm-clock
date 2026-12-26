@@ -39,11 +39,17 @@ tonen en instellen, met de tegel **Wekker van een ander scherm**.
   aan of uit. Dan de dagen als ronde toetsen, maandag eerst, amber als ze gekozen zijn, en een schakelaar die zegt
   wanneer hij afgaat: "Gaat af over 9 u 30 min", of een dag en een tijd. Elke verandering wordt meteen bewaard: er is
   niets om op te slaan.
+- **Sla de volgende over.** Naast de schakelaar laat **Sla over** de eerstvolgende keer van de wekker één keer
+  vallen, voor een vrije dag of om uit te slapen, zonder zijn dagen te veranderen. De toets van die dag krijgt een ring
+  van amber in plaats van zijn vulling, de zon wordt hol, en de rij zegt wanneer hij daarna afgaat ("Daarna di
+  07:00"); **Toch wel** draait het terug. Is die tijd voorbij, dan gaat de wekker weer gewoon af. Verander je de tijd,
+  de dagen of de schakelaar, dan vervalt het overslaan. De nachtklok toont tot dan "Morgen uitslapen" met een lege
+  ring.
 - **Wekker van een ander scherm (tegel).** De nachtklok van een ander scherm met deze plugin, voor een scherm in een
   andere kamer: zet de tegel in Indeling, open zijn instellingen en kies dat scherm bij **Fill from a device** (Vul in
   vanuit een apparaat). Een tik opent dezelfde kaart, en elke verandering gaat via Home Assistant naar dat scherm. Op
   dit scherm gaat niets af; terwijl dat scherm afgaat, stopt een tik op de tegel hem. (Elke optie kan ook met de hand:
-  de entiteiten *Alarm 1 time*, *Alarm 1*, *Alarm 1 days* van dat scherm, hetzelfde voor wekker 2, *Alarm ringing*,
+  de entiteiten *Alarm 1 time*, *Alarm 1*, *Alarm 1 days*, *Alarm 1 skip next* van dat scherm, hetzelfde voor wekker 2, *Alarm ringing*,
   *Next alarm* en *Stop alarm*.)
 - **In de bovenbalk van een pagina** (Layout, de bovenbalk van de pagina, From plugins: *Volgende wekker 1* of *2*):
   wanneer die wekker de volgende keer afgaat ("Morgen 07:00", "ma 07:00"), amber in het laatste uur, een maan en de
@@ -113,6 +119,7 @@ Het apparaat van het scherm krijgt deze entiteiten (`<scherm>` is de naam van he
 | `sensor.<scherm>_alarm_1_next`, `sensor.<scherm>_alarm_2_next` | Wanneer die wekker de volgende keer afgaat, in woorden voor een dashboard ("Morgen 07:00", "ma 07:00"); leeg terwijl hij uit staat. |
 | `button.<scherm>_stop_alarm`, `button.<scherm>_snooze_alarm` | Stop of sluimer de wekker die afgaat. |
 | `button.<scherm>_ring_alarm` | Laat het scherm nu afgaan. |
+| `switch.<scherm>_alarm_1_skip_next`, `switch.<scherm>_alarm_2_skip_next` | Aan: de eerstvolgende keer van de wekker wordt overgeslagen, zijn dagen blijven. Gaat vanzelf uit als die tijd voorbij is, of als de tijd, de dagen of de schakelaar van de wekker veranderen. Zo kan een automatisering een feestdag overslaan. |
 
 Een geluid op een speaker in de kamer terwijl de wekker afgaat, en een notificatie. De sensor gaat uit bij Stop en
 Sluimeren, en weer aan als het sluimeren voorbij is, dus de speaker volgt:

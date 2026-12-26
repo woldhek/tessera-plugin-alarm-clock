@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 - 2026-12-26
+- **Skip the next one**: a key beside the switch leaves out an alarm's next time once, its days stay. The day turns to a
+  ring of amber, the sun hollow, and the row says when it rings after; **Undo** takes it back. It ends by itself once
+  that time has gone, or when the alarm's time, days or switch change. The night clock shows "Lie-in tomorrow".
+- Two new switches, `switch.<screen>_alarm_1_skip_next` and `_alarm_2_skip_next`, so an automation can skip a day; the
+  tile of another screen's alarm skips through them too (two new options, filled by Fill from a device).
+- The top bar item and the sensors of each alarm say when it really rings: past a time it skips.
+
 ## 0.4.2 - 2026-12-26
 - The sun stays under the finger while you drag it round the ring, and the rest of the card holds still meanwhile.
   Thanks to @slarti42.

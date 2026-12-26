@@ -1,4 +1,32 @@
-# What tools/preview.py shows (docs/PREVIEW.md). The tile draws from the alarms kept on the screen, so it needs no data.
+# What tools/preview.py shows (docs/PREVIEW.md). The night clock draws from the alarms kept on the screen, so it needs no
+# data. The tile of another screen's alarm reads that screen's entities: here its alarm 1 skips its next time.
 tiles:
   - tile: alarm
     name: Alarm clock
+  - tile: remote
+    name: Jette's alarm
+    options:
+      time_1: time.jette_alarm_1_time
+      on_1: switch.jette_alarm_1
+      days_1: text.jette_alarm_1_days
+      time_2: time.jette_alarm_2_time
+      on_2: switch.jette_alarm_2
+      days_2: text.jette_alarm_2_days
+      ringing: binary_sensor.jette_alarm_ringing
+      next: sensor.jette_next_alarm
+      stop: button.jette_stop_alarm
+      skip_1: switch.jette_alarm_1_skip_next
+      skip_2: switch.jette_alarm_2_skip_next
+
+states:
+  time.jette_alarm_1_time: { state: "07:00:00" }
+  switch.jette_alarm_1: { state: "on" }
+  text.jette_alarm_1_days: { state: "mon,tue,wed,thu,fri,sat,sun" }
+  time.jette_alarm_2_time: { state: "09:00:00" }
+  switch.jette_alarm_2: { state: "off" }
+  text.jette_alarm_2_days: { state: "sat,sun" }
+  binary_sensor.jette_alarm_ringing: { state: "off" }
+  sensor.jette_next_alarm: { state: "unknown" }
+  button.jette_stop_alarm: { state: "unknown" }
+  switch.jette_alarm_1_skip_next: { state: "on" }
+  switch.jette_alarm_2_skip_next: { state: "off" }

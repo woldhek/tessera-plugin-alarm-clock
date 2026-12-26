@@ -36,11 +36,17 @@ with any speaker and any sound you like. And another screen can show and set thi
   the arrows above and below the hours and the minutes fine-tune it. A tap on the pill that is already chosen turns
   that alarm on or off. Then its days as round keys, Monday first, amber when chosen, and a switch that says when it
   rings: "Rings in 9 h 30 min", or a day and a time. Every change is kept at once: there is nothing to save.
+- **Skip the next one.** Beside the switch, **Skip** leaves out the alarm's next time once, a day off or a lie-in,
+  without touching its days. That day's key gets a ring of amber instead of its fill, the sun turns hollow, and the row
+  says when it rings after ("Then Tue 07:00"); **Undo** takes it back. Once that time has gone the alarm rings as
+  always. A change of the alarm's time, days or switch ends the skip. The night clock shows "Lie-in tomorrow" with an
+  empty ring until then.
 - **Alarm of another screen (tile).** The night clock of another screen with this plugin, for a screen in another
   room: in Layout, place the tile, open its settings and choose that screen under **Fill from a device**. A tap opens
   the same card, and every change goes to that screen through Home Assistant. Nothing rings on this screen; while
   that screen rings, a tap on the tile stops it. (Each option can also be set by hand: that screen's entities
-  *Alarm 1 time*, *Alarm 1*, *Alarm 1 days*, the same for alarm 2, *Alarm ringing*, *Next alarm* and *Stop alarm*.)
+  *Alarm 1 time*, *Alarm 1*, *Alarm 1 days*, *Alarm 1 skip next*, the same for alarm 2, *Alarm ringing*, *Next alarm*
+  and *Stop alarm*.)
 - **In a page's top bar** (Layout, the page's top bar, From plugins: *Next alarm 1* or *2*): when that alarm goes
   off next ("Tomorrow 07:00", "Mo 07:00"), amber in its last hour, a moon and the time while it is snoozed, the bell
   while it rings. Nothing while the alarm is off.
@@ -106,6 +112,7 @@ The screen's device gets these entities (`<screen>` is the screen's name):
 | `sensor.<screen>_alarm_1_next`, `sensor.<screen>_alarm_2_next` | When that alarm goes off next, in words for a dashboard ("Tomorrow 07:00", "Mo 07:00"); empty while it is off. |
 | `button.<screen>_stop_alarm`, `button.<screen>_snooze_alarm` | Stop or snooze the alarm that rings. |
 | `button.<screen>_ring_alarm` | Make the screen ring now. |
+| `switch.<screen>_alarm_1_skip_next`, `switch.<screen>_alarm_2_skip_next` | On: the alarm's next time is skipped, its days stay. It turns off by itself once that time has gone, or when the alarm's time, days or switch change. An automation can skip a holiday this way. |
 
 A sound on a speaker of the room while the alarm rings, and a notification. The sensor goes off on Stop and Snooze,
 and on again when a snooze is over, so the speaker follows:

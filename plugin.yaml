@@ -33,6 +33,20 @@ switch:
     icon: mdi:alarm
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
+  # On: the alarm's next time is skipped, its days stay. It goes off by itself once that time has gone, or when the
+  # alarm's time, days or switch change.
+  - platform: template
+    id: alarm_clock_skip_1
+    name: "Alarm 1 skip next"
+    icon: mdi:skip-next
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+  - platform: template
+    id: alarm_clock_skip_2
+    name: "Alarm 2 skip next"
+    icon: mdi:skip-next
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
   - platform: template
     id: alarm_clock_snooze
     name: "Alarm snooze"
@@ -149,5 +163,5 @@ alarm_clock:
   snooze_minutes: alarm_clock_snooze_minutes
   ring_minutes: alarm_clock_ring_minutes
   alarms:
-    - { time: alarm_clock_time_1, enabled: alarm_clock_on_1, days: alarm_clock_days_1, ringing: alarm_clock_ringing_1, next: alarm_clock_next_1 }
-    - { time: alarm_clock_time_2, enabled: alarm_clock_on_2, days: alarm_clock_days_2, ringing: alarm_clock_ringing_2, next: alarm_clock_next_2 }
+    - { time: alarm_clock_time_1, enabled: alarm_clock_on_1, days: alarm_clock_days_1, ringing: alarm_clock_ringing_1, next: alarm_clock_next_1, skip: alarm_clock_skip_1 }
+    - { time: alarm_clock_time_2, enabled: alarm_clock_on_2, days: alarm_clock_days_2, ringing: alarm_clock_ringing_2, next: alarm_clock_next_2, skip: alarm_clock_skip_2 }
