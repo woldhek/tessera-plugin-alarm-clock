@@ -5,8 +5,10 @@
   alleen de tijd in plaats van hem af te kappen, en de overslaan-toets wordt zijn icoon als de rij smal is, zodat
   leesbaar blijft wanneer hij afgaat.
 - De kaart op een groot liggend scherm: de ring zo hoog als de kaart, met de pillen, dagen en schakelaar ernaast.
-- Een kleine nachtklok toont een wekker die dagen weg is als "ma 07:00".
-- Tekst op de toetsen, de dagen en een wekker die uit staat in inkt, leesbaar in de lichte look.
+- Een kleine nachtklok toont een wekker die dagen weg is als "zo 08:30" in plaats van alleen de tijd; op een pagina van
+  10 inch zijn de woorden groter.
+- Tekst en iconen op de toetsen, de dagen (ook de overgeslagen dag) en een wekker die uit staat in inkt, leesbaar in
+  de lichte look.
 
 ## 0.5.1 - 2026-12-26
 - 0.5.0 bouwde niet op een scherm (een typefout in de holle zon); nu wel.

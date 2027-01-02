@@ -5,8 +5,10 @@
   to the time alone rather than cut it, and the key to skip becomes its icon when the row is narrow, so when it rings
   stays readable.
 - The card on a large lying screen: the ring as tall as the card, with the pills, days and switch beside it.
-- A small night clock shows an alarm days away as "Mon 07:00".
-- Words on the keys, the days and an alarm that is off in ink, readable on the light look.
+- A small night clock shows an alarm days away as "Su 08:30" instead of the time alone; on a 10-inch page its words
+  are larger.
+- Words and icons on the keys, the days (the skipped day too) and an alarm that is off in ink, readable on the light
+  look.
 
 ## 0.5.1 - 2026-12-26
 - 0.5.0 did not build on a screen (a type mix-up in the hollow sun); it does now.

@@ -1,8 +1,23 @@
 # What tools/preview.py shows (docs/PREVIEW.md). The night clock draws from the alarms kept on the screen, so it needs no
-# data. The tile of another screen's alarm reads that screen's entities: here its alarm 1 skips its next time.
+# data. The tile of another screen's alarm reads that screen's entities: here Jette's alarm 1 skips its next time,
+# Sam's two alarms are on as on an ordinary day.
 tiles:
   - tile: alarm
     name: Alarm clock
+  - tile: remote
+    name: Sam's alarm
+    options:
+      time_1: time.sam_alarm_1_time
+      on_1: switch.sam_alarm_1
+      days_1: text.sam_alarm_1_days
+      time_2: time.sam_alarm_2_time
+      on_2: switch.sam_alarm_2
+      days_2: text.sam_alarm_2_days
+      ringing: binary_sensor.sam_alarm_ringing
+      next: sensor.sam_next_alarm
+      stop: button.sam_stop_alarm
+      skip_1: switch.sam_alarm_1_skip_next
+      skip_2: switch.sam_alarm_2_skip_next
   - tile: remote
     name: Jette's alarm
     options:
@@ -26,7 +41,18 @@ states:
   switch.jette_alarm_2: { state: "off" }
   text.jette_alarm_2_days: { state: "sat,sun" }
   binary_sensor.jette_alarm_ringing: { state: "off" }
-  sensor.jette_next_alarm: { state: "unknown" }
+  sensor.jette_next_alarm: { state: "2027-01-04T06:00:00+00:00" }
   button.jette_stop_alarm: { state: "unknown" }
   switch.jette_alarm_1_skip_next: { state: "on" }
   switch.jette_alarm_2_skip_next: { state: "off" }
+  time.sam_alarm_1_time: { state: "06:45:00" }
+  switch.sam_alarm_1: { state: "on" }
+  text.sam_alarm_1_days: { state: "mon,tue,wed,thu,fri" }
+  time.sam_alarm_2_time: { state: "08:30:00" }
+  switch.sam_alarm_2: { state: "on" }
+  text.sam_alarm_2_days: { state: "sat,sun" }
+  binary_sensor.sam_alarm_ringing: { state: "off" }
+  sensor.sam_next_alarm: { state: "2027-01-03T07:30:00+00:00" }
+  button.sam_stop_alarm: { state: "unknown" }
+  switch.sam_alarm_1_skip_next: { state: "off" }
+  switch.sam_alarm_2_skip_next: { state: "off" }

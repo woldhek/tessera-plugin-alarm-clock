@@ -468,7 +468,9 @@ class NightTile : public tessera::Tile {
       const int size = std::min(w, h) - 4 * thick;
       ring_.make(c.parent, w / 2, h / 2, size, thick, 12);
       const int inner = size - 2 * thick;
-      const int line = ui::line_height(Font::BODY), icon_h = ui::line_height(Font::ICON_SMALL);
+      // A ring as large as a page is read from across the room: its words larger too.
+      words_ = inner >= ui::px(400) ? Font::BODY_LARGE : Font::BODY;
+      const int line = ui::line_height(words_), icon_h = ui::line_height(Font::ICON_SMALL);
       const Font face = digits_for(inner * 7 / 10, inner - 2 * (icon_h + 2 * line));
       const int stack = icon_h + ui::line_height(face) + 2 * line + ui::px(6);
       int y = h / 2 - stack / 2;
@@ -476,12 +478,13 @@ class NightTile : public tessera::Tile {
       y += icon_h;
       time_.make(c.parent, face, w / 2, y);
       y += time_.height() + ui::px(6);
-      first_ = centred(c.parent, Font::BODY, theme::MARK_PURPLE, (w - inner) / 2, y, inner, line);
+      first_ = centred(c.parent, words_, theme::MARK_PURPLE, (w - inner) / 2, y, inner, line);
       room_ = inner * 9 / 10;
-      second_ = centred(c.parent, Font::BODY, theme::MUTED, (w - inner) / 2, y + line, inner, line);
+      second_ = centred(c.parent, words_, theme::MUTED, (w - inner) / 2, y + line, inner, line);
     } else {
       // A small ring at the left with the icon in it, the words beside: as tall as the tile, but never more than two
       // fifths of its width (a tall tile of one column).
+      words_ = Font::BODY;
       const int across = std::min(h, w * 2 / 5);
       const int thick = std::max(ui::px(5), across / 18);
       const int size = across - 2 * thick;
@@ -492,8 +495,11 @@ class NightTile : public tessera::Tile {
                       size, ui::line_height(glyph));
       const int x = size + 2 * thick + ui::px(10), room = std::max(1, w - x);
       const int line = ui::line_height(Font::BODY);
-      const Font face = digits_for(room, h - 2 * line);
-      const int stack = ui::line_height(face) + 2 * line;
+      // Two lines of words under the time; on a tile too low for them (a cell of the CYD) one, so the time stays large.
+      Font face = digits_for(room, h - 2 * line);
+      one_line_ = face == Font::BODY;
+      if (one_line_) face = digits_for(room, h - line);
+      const int stack = ui::line_height(face) + (one_line_ ? 1 : 2) * line;
       int y = (h - stack) / 2;
       time_.make(c.parent, face, x + room / 2, y);
       time_.left = x;
@@ -529,7 +535,7 @@ class NightTile : public tessera::Tile {
     if (remote_ && !other_.known()) {
       // Nothing chosen yet, or that screen has not been heard from.
       first = plugin_->text(other_.chosen() ? "remote_wait" : "remote_choose");
-      if (ui::text_width(first, Font::BODY) > room_) first = plugin_->text(other_.chosen() ? "remote_wait_short" : "remote_choose_short");
+      if (ui::text_width(first, words_) > room_) first = plugin_->text(other_.chosen() ? "remote_wait_short" : "remote_choose_short");
       tint = theme::MUTED;
     } else if (alarms.ringing()) {
       icon = ICON_RING;
@@ -551,10 +557,10 @@ class NightTile : public tessera::Tile {
       first = days == 0   ? std::string(plugin_->text("sleep_in_today"))
               : days == 1 ? std::string(plugin_->text("sleep_in_tomorrow"))
                           : tessera::fill(plugin_->text("sleep_in_day"), "day", plugin_->day_name(skip));
-      if (ui::text_width(first, Font::BODY) > room_) first = plugin_->text("sleep_in");
+      if (ui::text_width(first, words_) > room_) first = plugin_->text("sleep_in");
       if (const uint32_t then = alarms.next_alarm(epoch)) {
         second = tessera::fill(plugin_->text("then_at"), "when", plugin_->next_short(then));
-        if (ui::text_width(second, Font::BODY) > room_)
+        if (ui::text_width(second, words_) > room_)
           second = tessera::fill(plugin_->text("until_time"), "time", tessera::clock_text(then));
       }
     } else if (const uint32_t at = epoch ? alarms.next_alarm(epoch) : 0) {
@@ -570,22 +576,27 @@ class NightTile : public tessera::Tile {
         first = plugin_->sleep_words(left);
         second = tessera::fill(plugin_->text("alarm_at"), "time", tessera::clock_text(at));
         // Beside a small ring: the short words when the long ones do not fit.
-        if (ui::text_width(first, Font::BODY) > room_) first = plugin_->sleep_words(left, true);
-        if (ui::text_width(second, Font::BODY) > room_)
+        if (ui::text_width(first, words_) > room_) first = plugin_->sleep_words(left, true);
+        if (ui::text_width(second, words_) > room_)
           second = tessera::fill(plugin_->text("until_time"), "time", tessera::clock_text(at));
+        // One line: the time it rings, since the ring already shows how long is left.
+        if (one_line_) first = second;
       } else {
         const int32_t days = tessera::days_from_today(at);
         const std::string day = days == 0 ? std::string(plugin_->text("today")) : days == 1 ? tessera::days_text(1) : tessera::date_text(at);
         first = tessera::fill(tessera::fill(plugin_->text("next_on"), "day", day).c_str(), "time", tessera::clock_text(at));
         // A small tile: the day and the time alone ("Mon 07:00"), else the time.
-        if (ui::text_width(first, Font::BODY) > room_) first = plugin_->next_short(at);
-        if (ui::text_width(first, Font::BODY) > room_) first = tessera::clock_text(at);
+        if (ui::text_width(first, words_) > room_) first = plugin_->next_short(at);
+        // Then the day's short name and the time ("Su 08:30"), then the time alone.
+        if (ui::text_width(first, words_) > room_) first = plugin_->day_name(at) + " " + tessera::clock_text(at);
+        if (ui::text_width(first, words_) > room_) first = tessera::clock_text(at);
       }
     } else if (epoch) {
       first = plugin_->text("no_alarm");
-      if (ui::text_width(first, Font::BODY) > room_) first = plugin_->text("off");
+      if (ui::text_width(first, words_) > room_) first = plugin_->text("off");
       tint = theme::MUTED;
     }
+    if (one_line_) second.clear();
     ring_.span(0, filled, tint);
     hide(sun_, !sun);
     lv_obj_set_style_bg_opa(sun_, hollow ? LV_OPA_TRANSP : LV_OPA_COVER, 0);
@@ -635,7 +646,8 @@ class NightTile : public tessera::Tile {
   bool remote_;
   RemoteAlarms other_;
   int tile_ = -1, room_ = 0;
-  bool inside_ = false;
+  bool inside_ = false, one_line_ = false;
+  Font words_ = Font::BODY;
   Ring ring_;
   BigTime time_;
   lv_obj_t *icon_{}, *first_{}, *second_{}, *sun_{}, *now_{};
@@ -667,8 +679,8 @@ class AlarmCard : public tessera::Card {
       const int day0 = std::max(1, std::min(ui::mm(10), (w0 - 6 * small) / 7));
       const int stacked = c.height - (row0 + gap) - (gap + day0 + gap + row0);
       // Also on a large lying card (a 7- or 10-inch screen), where a ring as tall as the card is larger than one between
-      // the rows, with room beside it.
-      wide_ = c.width * 10 >= c.height * 13 && (stacked < ui::mm(40) || c.width - w0 >= ui::px(300));
+      // the rows, with room beside it: at least 1.4 times as wide as the standing column.
+      wide_ = c.width * 10 >= c.height * 13 && (stacked < ui::mm(40) || c.width * 10 >= w0 * 14);
     }
     int side_x, side_w, row, day, size, thick, ring_cx, ring_cy, pills_y, days_y, power_y;
     if (!wide_) {
@@ -1001,6 +1013,8 @@ class AlarmCard : public tessera::Card {
       lv_obj_set_style_border_width(p.block, chosen ? 0 : 1, 0);
       lv_obj_set_style_border_color(p.block, ui::color(theme::LINE), 0);
       ui::set_text(p.icon, ui::icon(alarms.skipped(i) ? ICON_SKIP : ICON_SUN));
+      // Ink: amber is too faint both on the lit pill's pale amber and on a key's grey.
+      ui::set_color(p.icon, theme::INK);
       // Ink in every state: on a key's grey, the muted grey is too faint to read. "Off" says it is off.
       ui::set_color(p.name, theme::INK);
       ui::set_color(p.time, theme::INK);
@@ -1027,7 +1041,7 @@ class AlarmCard : public tessera::Card {
     // The day of the time it skips: a ring of amber round its key instead of the fill.
     if (const uint32_t skips = alarms.skips_at(a, now)) {
       Key &k = days_[day_index(tessera::local_time(skips))];
-      k.paint(theme::MARK_AMBER, theme::MARK_AMBER, false);
+      k.paint(theme::MARK_AMBER, theme::INK, false);
       lv_obj_set_style_border_width(k.block, 2, 0);
       lv_obj_set_style_border_color(k.block, ui::color(theme::MARK_AMBER), 0);
       lv_obj_set_pos(k.label, k.label_x - 2, k.label_y - 2);
@@ -1167,7 +1181,8 @@ class RingPopup : public tessera::Popup {
 void AlarmClock::setup() {
   add_tile("alarm", [this]() { return new NightTile(this, false); });
   add_tile("remote", [this]() { return new NightTile(this, true); });
-  add_card("alarm", [this]() { return new AlarmCard(this); });
+  // As wide as the glass: on a large lying screen the ring takes the card's height with the rest beside it.
+  add_card("alarm", [this]() { return new AlarmCard(this); }, true);
   add_bar_item("alarm_1", [this]() { return bar_item_(0); });
   add_bar_item("alarm_2", [this]() { return bar_item_(1); });
 }
