@@ -1,6 +1,6 @@
 # Alarm clock
 
-> New. Needs Tessera 0.4.111 or later (plugin API 0.29). Version 0.4.0 has not run on a real screen yet: see Good to know.
+> Needs Tessera 0.4.111 or later (plugin API 0.29).
 
 A night clock and two alarms for a Tessera screen, set on the screen itself: no phone and no Home Assistant needed to
 change a wake-up time. The tile is a clock in a ring that fills in the twelve hours before the alarm, towards a sun at
@@ -166,6 +166,5 @@ actions:
 - An alarm rings in the minute of its time. A screen that is restarting in exactly that minute misses it.
 - Each screen has its own two alarms; another screen shows and sets them with the tile Alarm of another screen.
 - A plugin cannot lock the card: anyone at the screen can change an alarm.
-- 0.3.0 ran on real screens. 0.4.0 is checked with the plugins repository's `check.py` and a compile against the
-  headers of Tessera's dev branch, and drawn on a small test rig, not on Tessera's preview bench; the drag on the ring,
-  the tones and the tile of another screen have not run on a real screen yet.
+- Runs on Guition screens of 3.5 inch (ESP32-S3), 4.3, 7 and 10.1 inch (ESP32-P4): the night clock, the card with the
+  drag on the ring, skipping, the tones and the tile of another screen. Other screens are not tried yet.

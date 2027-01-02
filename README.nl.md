@@ -1,7 +1,6 @@
 # Wekker
 
-> Nieuw. Vraagt Tessera 0.4.111 of later (plugin-API 0.29). Versie 0.4.0 heeft nog niet op een echt scherm gedraaid:
-> zie Goed om te weten.
+> Vraagt Tessera 0.4.111 of later (plugin-API 0.29).
 
 Een nachtklok en twee wekkers voor een Tessera-scherm, die je op het scherm zelf instelt: geen telefoon en geen Home
 Assistant nodig om een wektijd te veranderen. De tegel is een klok in een ring die in de twaalf uur voor de wekker
@@ -172,6 +171,5 @@ actions:
 - Een wekker gaat af in de minuut van zijn tijd. Een scherm dat precies in die minuut herstart, mist hem.
 - Elk scherm heeft zijn eigen twee wekkers; een ander scherm toont en stelt ze in met de tegel Wekker van een ander scherm.
 - Een plugin kan de kaart niet op slot zetten: iedereen bij het scherm kan een wekker veranderen.
-- 0.3.0 draaide op echte schermen. 0.4.0 is gecontroleerd met `check.py` van de plugins-repository en een compile
-  tegen de headers van Tessera's dev, en getekend op een kleine testopstelling, niet op Tessera's preview-bench; het
-  slepen over de ring, de geluiden en de tegel van een ander scherm hebben nog niet op een echt scherm gedraaid.
+- Draait op Guition-schermen van 3,5 inch (ESP32-S3), 4,3, 7 en 10,1 inch (ESP32-P4): de nachtklok, de kaart met het
+  slepen over de ring, overslaan, de geluiden en de tegel van een ander scherm. Andere schermen zijn nog niet geprobeerd.

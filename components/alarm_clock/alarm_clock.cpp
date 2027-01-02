@@ -230,7 +230,7 @@ struct Key {
   void set(const std::string &words) {
     ui::set_text(label, words);
     if (!icon) return;
-    const int iw = ui::line_height(Font::ICON_SMALL), gap = ui::px(6);
+    const int iw = ui::line_height(Font::ICON_SMALL), gap = words.empty() ? 0 : ui::px(6);
     const int ww = ui::text_width(words, Font::BODY_LARGE);
     const int x = (box.w - iw - gap - ww) / 2;
     lv_obj_set_pos(icon, x, (box.h - iw) / 2);
@@ -577,6 +577,9 @@ class NightTile : public tessera::Tile {
         const int32_t days = tessera::days_from_today(at);
         const std::string day = days == 0 ? std::string(plugin_->text("today")) : days == 1 ? tessera::days_text(1) : tessera::date_text(at);
         first = tessera::fill(tessera::fill(plugin_->text("next_on"), "day", day).c_str(), "time", tessera::clock_text(at));
+        // A small tile: the day and the time alone ("Mon 07:00"), else the time.
+        if (ui::text_width(first, Font::BODY) > room_) first = plugin_->next_short(at);
+        if (ui::text_width(first, Font::BODY) > room_) first = tessera::clock_text(at);
       }
     } else if (epoch) {
       first = plugin_->text("no_alarm");
@@ -663,7 +666,9 @@ class AlarmCard : public tessera::Card {
       const int row0 = std::max(1, std::min(ui::mm(11), c.height / 8));
       const int day0 = std::max(1, std::min(ui::mm(10), (w0 - 6 * small) / 7));
       const int stacked = c.height - (row0 + gap) - (gap + day0 + gap + row0);
-      wide_ = c.width * 10 >= c.height * 13 && stacked < ui::mm(40);
+      // Also on a large lying card (a 7- or 10-inch screen), where a ring as tall as the card is larger than one between
+      // the rows, with room beside it.
+      wide_ = c.width * 10 >= c.height * 13 && (stacked < ui::mm(40) || c.width - w0 >= ui::px(300));
     }
     int side_x, side_w, row, day, size, thick, ring_cx, ring_cy, pills_y, days_y, power_y;
     if (!wide_) {
@@ -721,12 +726,26 @@ class AlarmCard : public tessera::Card {
     const int inner = size - 2 * thick;
     now_ = disc(c.parent, theme::INK, ring_.cx, ring_cy - size / 2, std::max(4, thick * 2 / 3));
     sun_ = disc(c.parent, theme::MARK_AMBER, ring_.cx, ring_cy - size / 2, thick * 5 / 2);
-    // Inside it: arrows, the time, arrows.
-    const int arrow = std::max(1, std::min(std::max(ui::mm(7), std::min(ui::mm(10), inner / 5)), inner / 4));
-    const Font face = digits_for(inner * 7 / 10, inner - 2 * arrow - 4 * small);
+    // Inside it: arrows, the time, arrows, the largest that fits. Their corners stay inside the circle the dial leaves to
+    // taps (3 ring widths in from the edge, below), so the digits and the arrows never touch or cross the ring.
+    const int reach = std::max(1, size / 2 - 3 * thick - ui::px(2));
+    Font face = Font::BODY;
+    int arrow = 1, digit_w = 1, colon_w = 1;
+    bool fits = false;
+    for (Font f : {Font::DIGITS_PAGE, Font::DIGITS_LARGE, Font::DIGITS, Font::VALUE, Font::HEADLINE, Font::TITLE, Font::BODY}) {
+      const int a0 = std::min(ui::mm(10), std::max(ui::px(22), inner / 5));
+      for (int a : {a0, std::max(ui::px(22), a0 * 3 / 4), ui::px(22)}) {
+        const int dw = ui::text_width("88", f) + ui::px(8), cw = Colon::width_for(digits_height(f)) + 2 * small;
+        const int half_w = (2 * dw + cw) / 2, half_h = (2 * a + ui::line_height(f) + 2 * small) / 2;
+        face = f, arrow = a, digit_w = dw, colon_w = cw;
+        if (half_w * half_w + half_h * half_h <= reach * reach) {
+          fits = true;
+          break;
+        }
+      }
+      if (fits) break;
+    }
     const int digit_h = ui::line_height(face);
-    const int digit_w = std::max(ui::text_width("88", face) + ui::px(8), ui::mm(14));
-    const int colon_w = Colon::width_for(digits_height(face)) + 2 * small;
     const int stack = 2 * arrow + digit_h + 2 * small;
     const int top = ring_.cy - stack / 2, middle = top + arrow + small;
     const int x0 = ring_.cx - (2 * digit_w + colon_w) / 2;
@@ -786,10 +805,13 @@ class AlarmCard : public tessera::Card {
     status_w_ = std::max(1, w - track_w - gap);
     lv_obj_set_width(status_, status_w_);
     // At the row's right end: skip the next time once, or ring after all. As wide as the longer of its two words.
+    // Where that leaves too little for when it rings ("Wed 07:00"), the key is its icon alone.
     const int skip_h = std::max(1, row * 4 / 5);
-    const int skip_w = std::min(w / 2, ui::line_height(Font::ICON_SMALL) + ui::px(6) + 2 * ui::px(14) +
-                                           std::max(ui::text_width(plugin_->text("skip"), Font::BODY_LARGE),
-                                                    ui::text_width(plugin_->text("skip_undo"), Font::BODY_LARGE)));
+    int skip_w = std::min(w / 2, ui::line_height(Font::ICON_SMALL) + ui::px(6) + 2 * ui::px(14) +
+                                     std::max(ui::text_width(plugin_->text("skip"), Font::BODY_LARGE),
+                                              ui::text_width(plugin_->text("skip_undo"), Font::BODY_LARGE)));
+    skip_words_ = status_w_ - skip_w - gap >= ui::text_width("000 00:00", Font::BODY) + ui::px(8);
+    if (!skip_words_) skip_w = std::max(skip_h, ui::line_height(Font::ICON_SMALL) + 2 * ui::px(10));
     skip_.make(c.parent, {left + w - skip_w, y + (row - skip_h) / 2, skip_w, skip_h}, Font::BODY_LARGE, ICON_SKIP);
     status_full_ = status_w_;
     status_short_ = std::max(1, status_w_ - skip_w - gap);
@@ -872,19 +894,43 @@ class AlarmCard : public tessera::Card {
     return text;
   }
 
-  // A pill's name and time side by side: on a narrow pill the name steps down to its number ("1"), then the time to a
-  // smaller face, so the two never run into each other.
-  void fit_pill(Pill &p, int i, const std::string &time) {
-    const int room = p.box.w - 2 * pad_ - icon_w_, gap = ui::px(8);
-    std::string name = tessera::format(plugin_->text("alarm_n"), i + 1);
-    Font face = Font::TITLE;
-    if (ui::text_width(name, Font::BODY) + gap + ui::text_width(time, face) > room) name = std::to_string(i + 1);
-    if (ui::text_width(name, Font::BODY) + gap + ui::text_width(time, face) > room) face = Font::BODY_LARGE;
-    const int tw = std::min(room, ui::text_width(time, face) + 2);
-    ui::set_font(p.time, face);
-    placed(p.time, p.box.w - pad_ - tw, (p.box.h - ui::line_height(face)) / 2, tw, ui::line_height(face));
-    lv_obj_set_width(p.name, std::max(1, room - tw - gap + ui::px(4)));
-    ui::set_text(p.name, name);
+  // A pill's name and time side by side, in the first of these that fits: the name ("Alarm 1"), its number, the time a
+  // size smaller, no name, no sun, the smallest time. On no pill does one run into the other or lose its end.
+  void fit_pill(Pill &p, int i, const std::string &time, bool sun) {
+    struct Step {
+      bool full, name, icon;
+      Font face;
+    };
+    static const Step STEPS[] = {{true, true, true, Font::TITLE},       {false, true, true, Font::TITLE},
+                                 {false, true, true, Font::BODY_LARGE}, {false, false, true, Font::BODY_LARGE},
+                                 {false, false, false, Font::BODY_LARGE}, {false, false, false, Font::BODY}};
+    const int gap = ui::px(6);
+    const std::string full = tessera::format(plugin_->text("alarm_n"), i + 1), number = std::to_string(i + 1);
+    const Step *use = &STEPS[5];
+    int pad = std::max(ui::px(6), std::min(pad_, p.box.h / 2));
+    for (const Step &step : STEPS) {
+      const int left = pad + (step.icon && sun ? icon_w_ : 0);
+      const int name_w = step.name ? ui::text_width(step.full ? full : number, Font::BODY) + gap : 0;
+      if (left + name_w + ui::text_width(time, step.face) + pad <= p.box.w) {
+        use = &step;
+        break;
+      }
+    }
+    if (use == &STEPS[5]) pad = ui::px(6);   // the last step: the ends of the pill give their room too
+    const bool icon = use->icon && sun;
+    const int left = pad + (icon ? icon_w_ : 0);
+    const int tw = std::min(p.box.w - left - pad, ui::text_width(time, use->face) + 2);
+    hide(p.icon, !icon);
+    hide(p.name, !use->name);
+    ui::set_font(p.time, use->face);
+    // Without a name the time stands in the middle of what is left; else at the right end.
+    const int tx = use->name ? p.box.w - pad - tw : left + (p.box.w - left - pad - tw) / 2;
+    placed(p.time, tx, (p.box.h - ui::line_height(use->face)) / 2, tw, ui::line_height(use->face));
+    if (use->name) {
+      lv_obj_set_x(p.name, left);
+      lv_obj_set_width(p.name, std::max(1, tx - left - gap + ui::px(2)));
+      ui::set_text(p.name, use->full ? full : number);
+    }
     ui::set_text(p.time, time);
   }
 
@@ -906,8 +952,8 @@ class AlarmCard : public tessera::Card {
     ui::set_text(minutes_, text);
 
     ui::set_text(half_, twelve_ ? plugin_->text(h < 12 ? "am" : "pm") : "");
-    ui::set_color(hours_, on || dragging_ ? theme::INK : theme::MUTED);
-    ui::set_color(minutes_, on || dragging_ ? theme::INK : theme::MUTED);
+    ui::set_color(hours_, theme::INK);
+    ui::set_color(minutes_, theme::INK);
 
     // Ring: midnight at the top, alarm time at the sun.
     const int at = (h * 60 + m) * 360 / 1440;
@@ -939,7 +985,7 @@ class AlarmCard : public tessera::Card {
     if (!dragging_ && !lv_obj_has_state(dial_, LV_STATE_PRESSED))
       lv_arc_set_value(dial_, (h * 60 + m) / 5);
     else if (dragging_)
-      fit_pill(pills_[a], a, time_of(h, m));
+      fit_pill(pills_[a], a, time_of(h, m), true);
   }
   // Everything.
   void paint() {
@@ -954,20 +1000,20 @@ class AlarmCard : public tessera::Card {
       lv_obj_set_style_bg_opa(p.block, chosen ? (on ? LV_OPA_30 : LV_OPA_COVER) : LV_OPA_TRANSP, 0);
       lv_obj_set_style_border_width(p.block, chosen ? 0 : 1, 0);
       lv_obj_set_style_border_color(p.block, ui::color(theme::LINE), 0);
-      hide(p.icon, !on);
       ui::set_text(p.icon, ui::icon(alarms.skipped(i) ? ICON_SKIP : ICON_SUN));
-      ui::set_color(p.name, on ? theme::INK : theme::MUTED);
-      ui::set_color(p.time, on ? theme::INK : theme::MUTED);
+      // Ink in every state: on a key's grey, the muted grey is too faint to read. "Off" says it is off.
+      ui::set_color(p.name, theme::INK);
+      ui::set_color(p.time, theme::INK);
       const bool moving = chosen && dragging_;
       fit_pill(p, i, on || moving ? time_of(moving ? dragged_ / 60 : alarms.hour(i), moving ? dragged_ % 60 : alarms.minute(i))
-                                  : std::string(plugin_->text("off")));
+                                  : std::string(plugin_->text("off")), on);
     }
     const bool on = alarms.enabled(a);
     paint_dial();
     colon_.paint(theme::MUTED);
     for (int i = 0; i < 2; ++i) {
-      ups_[i].paint(theme::BUTTON, theme::MUTED, false);
-      downs_[i].paint(theme::BUTTON, theme::MUTED, false);
+      ups_[i].paint(theme::BUTTON, theme::INK, false);
+      downs_[i].paint(theme::BUTTON, theme::INK, false);
       lv_obj_set_style_border_width(ups_[i].block, 0, 0);
       lv_obj_set_style_border_width(downs_[i].block, 0, 0);
     }
@@ -976,7 +1022,7 @@ class AlarmCard : public tessera::Card {
     for (int i = 0; i < 7; ++i) {
       const bool chosen = days & (1 << i);
       days_[i].paint(chosen ? (on ? theme::MARK_AMBER : theme::BUTTON) : theme::BUTTON,
-                     chosen ? (on ? theme::SCRIM : theme::INK) : theme::MUTED, chosen);
+                     chosen && on ? theme::SCRIM : theme::INK, chosen);
     }
     // The day of the time it skips: a ring of amber round its key instead of the fill.
     if (const uint32_t skips = alarms.skips_at(a, now)) {
@@ -1007,7 +1053,7 @@ class AlarmCard : public tessera::Card {
     if (skip_shown_) {
       const bool skipping = alarms.skipped(a);
       ui::set_text(skip_.icon, ui::icon(skipping ? ICON_UNDO : ICON_SKIP));
-      skip_.set(plugin_->text(skipping ? "skip_undo" : "skip"));
+      skip_.set(skip_words_ ? std::string(plugin_->text(skipping ? "skip_undo" : "skip")) : std::string());
       skip_.paint(skipping ? theme::MARK_AMBER : theme::BUTTON, skipping ? theme::SCRIM : theme::INK);
     }
     status_w_ = skip_shown_ ? status_short_ : status_full_;
@@ -1023,6 +1069,11 @@ class AlarmCard : public tessera::Card {
         }
       }
     }
+    // Still too long (a narrow card, or the key to skip beside it): when it rings in the fewest words.
+    if (ui::text_width(words, face) > status_w_ && on && !asleep && !(remote_ && !other_.known())) {
+      if (const uint32_t at = alarms.skipped(a) ? alarms.rings_at(a, now) : alarms.next_of(a, now)) words = plugin_->next_short(at);
+      if (ui::text_width(words, face) > status_w_) words = tessera::clock_text(alarms.skipped(a) ? alarms.rings_at(a, now) : alarms.next_of(a, now));
+    }
     ui::set_font(status_, face);
     ui::set_text(status_, words);
     ui::set_color(status_, on || asleep ? theme::INK : theme::MUTED);
@@ -1032,7 +1083,7 @@ class AlarmCard : public tessera::Card {
   bool remote_ = false, twelve_ = false, dragging_ = false, wide_ = false;
   RemoteAlarms other_;
   int chosen_ = 0, knob_travel_ = 0, pad_ = 0, icon_w_ = 0, dragged_ = 0, status_w_ = 1, status_full_ = 1, status_short_ = 1;
-  bool skip_shown_ = false;
+  bool skip_shown_ = false, skip_words_ = true;
   Key skip_;
   Pill pills_[ALARMS];
   Ring ring_;
